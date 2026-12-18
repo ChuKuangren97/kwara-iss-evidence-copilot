@@ -1,0 +1,940 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ISS Copilot workflow contracts",
+  "description": "Typed inputs (assembled by the backend) and outputs (validated before anything is stored) for the four workflows.",
+  "$defs": {
+    "InvestigationStatus": {
+      "type": "string",
+      "enum": [
+        "initiated",
+        "evidence_collection",
+        "analysis",
+        "finding_review",
+        "historical_review",
+        "action_proposal",
+        "action_approval",
+        "action_in_progress",
+        "verification",
+        "closure_review",
+        "paused",
+        "closed",
+        "cancelled"
+      ]
+    },
+    "WorkflowName": {
+      "type": "string",
+      "enum": [
+        "evidence_analysis",
+        "historical_intelligence",
+        "corrective_action",
+        "verification"
+      ]
+    },
+    "ExecutionStatus": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "running",
+        "completed",
+        "failed",
+        "cancelled"
+      ]
+    },
+    "ToolStatus": {
+      "type": "string",
+      "enum": [
+        "running",
+        "succeeded",
+        "failed"
+      ]
+    },
+    "FindingClassification": {
+      "type": "string",
+      "enum": [
+        "confirmed_finding",
+        "contradictory_evidence",
+        "missing_evidence",
+        "incomplete_evidence",
+        "unverified_claim",
+        "potential_risk",
+        "ai_hypothesis"
+      ]
+    },
+    "ModelFindingClassification": {
+      "type": "string",
+      "enum": [
+        "contradictory_evidence",
+        "missing_evidence",
+        "incomplete_evidence",
+        "unverified_claim",
+        "potential_risk",
+        "ai_hypothesis"
+      ]
+    },
+    "EvidenceRole": {
+      "type": "string",
+      "enum": [
+        "supports",
+        "contradicts",
+        "missing",
+        "incomplete"
+      ]
+    },
+    "FindingReviewStatus": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "confirmed",
+        "rejected",
+        "more_evidence_requested",
+        "further_investigation_requested"
+      ]
+    },
+    "EvidenceReviewStatus": {
+      "type": "string",
+      "enum": [
+        "unverified",
+        "edited_needs_confirmation",
+        "human_verified",
+        "flagged"
+      ]
+    },
+    "ProcessingStatus": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "extracting",
+        "structuring",
+        "needs_review",
+        "indexed",
+        "failed"
+      ]
+    },
+    "FindingDecision": {
+      "type": "string",
+      "enum": [
+        "confirm",
+        "reject",
+        "request_more_evidence",
+        "request_further_investigation"
+      ]
+    },
+    "ActionDecision": {
+      "type": "string",
+      "enum": [
+        "approve",
+        "modify_and_approve",
+        "reject",
+        "return_for_revision",
+        "request_more_evidence",
+        "request_further_investigation"
+      ]
+    },
+    "AssessmentDecision": {
+      "type": "string",
+      "enum": [
+        "accept",
+        "request_more_follow_up"
+      ]
+    },
+    "ActionStatus": {
+      "type": "string",
+      "enum": [
+        "proposed",
+        "awaiting_approval",
+        "approved",
+        "returned",
+        "rejected",
+        "in_progress",
+        "awaiting_verification",
+        "verified",
+        "unresolved"
+      ]
+    },
+    "AssessmentReviewStatus": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "accepted",
+        "more_follow_up_requested"
+      ]
+    },
+    "VerificationOutcome": {
+      "type": "string",
+      "enum": [
+        "resolved",
+        "partially_resolved",
+        "unresolved",
+        "insufficient_evidence"
+      ]
+    },
+    "ClosureOutcome": {
+      "type": "string",
+      "enum": [
+        "resolved",
+        "partially_resolved",
+        "unresolved",
+        "insufficient_evidence",
+        "no_action_required"
+      ]
+    },
+    "CriterionResultValue": {
+      "type": "string",
+      "enum": [
+        "met",
+        "not_met",
+        "insufficient_evidence"
+      ]
+    },
+    "Confidence": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "Role": {
+      "type": "string",
+      "enum": [
+        "supervisor",
+        "reviewer",
+        "administrator"
+      ]
+    },
+    "Criterion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "ModelEvidenceLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "rationale",
+        "evidence_item_id",
+        "expected_evidence"
+      ],
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/EvidenceRole"
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence_item_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expected_evidence": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "const": "missing"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "evidence_item_id": {
+                "type": "null"
+              },
+              "expected_evidence": {
+                "type": "string"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "evidence_item_id": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "EvidenceAnalysisInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "investigation_id",
+        "objective",
+        "facility_id",
+        "lga_id",
+        "supervision_period",
+        "source_document_ids",
+        "evidence_item_ids",
+        "reviewer_instructions"
+      ],
+      "properties": {
+        "investigation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "objective": {
+          "type": "string",
+          "minLength": 1
+        },
+        "facility_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "lga_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "supervision_period": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-R[1-9]$"
+        },
+        "source_document_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "minItems": 1
+        },
+        "evidence_item_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "minItems": 1
+        },
+        "reviewer_instructions": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "EvidenceAnalysisOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "findings",
+        "limitations"
+      ],
+      "properties": {
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "classification",
+              "statement",
+              "why_it_matters",
+              "next_step",
+              "evidence_links"
+            ],
+            "properties": {
+              "classification": {
+                "$ref": "#/$defs/ModelFindingClassification"
+              },
+              "statement": {
+                "type": "string",
+                "minLength": 1
+              },
+              "why_it_matters": {
+                "type": "string",
+                "minLength": 1
+              },
+              "next_step": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidence_links": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ModelEvidenceLink"
+                },
+                "minItems": 1
+              }
+            }
+          }
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "ConfirmedFindingRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "finding_id",
+        "classification",
+        "statement",
+        "evidence_link_ids"
+      ],
+      "properties": {
+        "finding_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "classification": {
+          "$ref": "#/$defs/FindingClassification"
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence_link_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "HistoricalIntelligenceInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "investigation_id",
+        "facility_id",
+        "lga_id",
+        "supervision_period",
+        "findings",
+        "retrieval"
+      ],
+      "properties": {
+        "investigation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "facility_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "lga_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "supervision_period": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-R[1-9]$"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfirmedFindingRef"
+          },
+          "minItems": 1
+        },
+        "retrieval": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "top_k",
+            "min_similarity",
+            "issue_category"
+          ],
+          "properties": {
+            "top_k": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            },
+            "min_similarity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "issue_category": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "HistoricalIntelligenceOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "comparisons",
+        "retrieval",
+        "limitations"
+      ],
+      "properties": {
+        "comparisons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "finding_id",
+              "historical_case_id",
+              "similarity_score",
+              "similarity",
+              "differences",
+              "transferability_assessment",
+              "similarity_confidence",
+              "causation_caveat"
+            ],
+            "properties": {
+              "finding_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "historical_case_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "similarity_score": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "similarity": {
+                "type": "string",
+                "minLength": 1
+              },
+              "differences": {
+                "type": "string",
+                "minLength": 1
+              },
+              "transferability_assessment": {
+                "type": "string",
+                "minLength": 1
+              },
+              "similarity_confidence": {
+                "$ref": "#/$defs/Confidence"
+              },
+              "causation_caveat": {
+                "const": "Similarity does not establish a shared cause or predict that an intervention will succeed."
+              }
+            }
+          }
+        },
+        "retrieval": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "embedding_provider",
+            "embedding_model",
+            "embedding_version",
+            "candidates_considered"
+          ],
+          "properties": {
+            "embedding_model": {
+              "type": "string",
+              "minLength": 1
+            },
+            "embedding_version": {
+              "type": "string",
+              "minLength": 1
+            },
+            "candidates_considered": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "embedding_provider": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "CorrectiveActionInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "investigation_id",
+        "facility_id",
+        "findings",
+        "comparison_ids",
+        "revise_action_id",
+        "reviewer_instructions"
+      ],
+      "properties": {
+        "investigation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "facility_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfirmedFindingRef"
+          },
+          "minItems": 1
+        },
+        "comparison_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "revise_action_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reviewer_instructions": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "CorrectiveActionOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actions",
+        "limitations"
+      ],
+      "properties": {
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "finding_id",
+              "proposed_action",
+              "responsible_role",
+              "deadline",
+              "success_criteria",
+              "required_verification_evidence",
+              "evidence_link_ids",
+              "informed_by_comparison_ids"
+            ],
+            "properties": {
+              "finding_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "proposed_action": {
+                "type": "string",
+                "minLength": 1
+              },
+              "responsible_role": {
+                "type": "string",
+                "minLength": 1
+              },
+              "deadline": {
+                "type": "string",
+                "format": "date"
+              },
+              "success_criteria": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Criterion"
+                },
+                "minItems": 1
+              },
+              "required_verification_evidence": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidence_link_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "minItems": 1
+              },
+              "informed_by_comparison_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          }
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "VerificationInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "investigation_id",
+        "actions"
+      ],
+      "properties": {
+        "investigation_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action_id",
+              "finding_id",
+              "approved_at",
+              "success_criteria",
+              "required_verification_evidence",
+              "original_evidence_link_ids",
+              "follow_up_evidence_item_ids"
+            ],
+            "properties": {
+              "action_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "finding_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "approved_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "success_criteria": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Criterion"
+                },
+                "minItems": 1
+              },
+              "required_verification_evidence": {
+                "type": "string",
+                "minLength": 1
+              },
+              "original_evidence_link_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "minItems": 1
+              },
+              "follow_up_evidence_item_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            }
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "VerificationOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "assessments",
+        "limitations"
+      ],
+      "properties": {
+        "assessments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "action_id",
+              "outcome",
+              "criteria_results",
+              "unresolved_gaps"
+            ],
+            "properties": {
+              "action_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "outcome": {
+                "$ref": "#/$defs/VerificationOutcome"
+              },
+              "criteria_results": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "criterion_id",
+                    "result",
+                    "rationale",
+                    "evidence_item_ids"
+                  ],
+                  "properties": {
+                    "criterion_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "result": {
+                      "$ref": "#/$defs/CriterionResultValue"
+                    },
+                    "rationale": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "evidence_item_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  },
+                  "allOf": [
+                    {
+                      "if": {
+                        "properties": {
+                          "result": {
+                            "enum": [
+                              "met",
+                              "not_met"
+                            ]
+                          }
+                        }
+                      },
+                      "then": {
+                        "properties": {
+                          "evidence_item_ids": {
+                            "minItems": 1
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                "minItems": 1
+              },
+              "unresolved_gaps": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "outcome": {
+                      "const": "resolved"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "criteria_results": {
+                      "items": {
+                        "properties": {
+                          "result": {
+                            "const": "met"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "minItems": 1
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

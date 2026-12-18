@@ -14,6 +14,7 @@ from app.core.auth import current_user_id
 from app.core.config import settings
 from app.core.db import act_as, get_conn
 from app.main import app
+from scripts.ingest import ingest
 from scripts.migrate import migrate
 from scripts.seed import seed, sid
 
@@ -32,6 +33,7 @@ def owner():
     migrate(conn)
     with conn.transaction():
         seed(conn)
+    ingest(conn)
     yield conn
     conn.close()
 
@@ -123,3 +125,15 @@ def new_assessment(db, action_id, outcome, review="accepted"):
     db.execute("""insert into iss.verification_assessment (corrective_action_id, outcome, criteria_results, human_review_status)
                   values (%s, %s, %s, %s)""",
                [action_id, outcome, Jsonb([{"criterion_id": "c1", "result": "met", "rationale": "r", "evidence_item_ids": []}]), review])
+
+
+def doc_key(db, evidence_item_id):
+    """The dataset key of the document an evidence item came from."""
+    from scripts.seed import load
+    _, docs = load()
+    doc = db.execute("select source_document_id from iss.evidence_item where id = %s", [evidence_item_id]).fetchone()["source_document_id"]
+    return next(d["key"] for d in docs if sid(d["key"]) == doc)
+
+
+def confirm_all(db, investigation_id, status="confirmed"):
+    db.execute("update iss.finding set human_review_status = %s where investigation_id = %s", [status, investigation_id])

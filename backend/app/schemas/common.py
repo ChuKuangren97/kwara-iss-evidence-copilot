@@ -154,3 +154,83 @@ class HistoricalCaseOriginal(BaseModel):
     source_document_ids: list[UUID]
 
 
+
+
+class SourceDocument(BaseModel):
+    id: UUID
+    facility_id: UUID
+    document_type: str
+    supervision_period: str
+    file_name: str
+    processing_status: str
+    review_status: str
+    content_hash: str | None
+    uploaded_by: UUID | None
+    is_synthetic: bool
+
+
+class EvidenceItem(BaseModel):
+    id: UUID
+    source_document_id: UUID
+    supersedes_id: UUID | None
+    observation_type: str
+    extracted_text: str
+    location_reference: str
+    extraction_status: str
+    extraction_confidence: float
+    extraction_method: str
+    structured: dict
+    human_review_status: str
+    embedding_provider: str | None
+    embedding_model: str | None
+
+
+class EvidenceReview(Request):
+    decision: Literal["verify", "flag", "correct"]
+    corrected_text: str | None = None
+    rationale: Text
+
+
+class EvidenceLink(BaseModel):
+    id: UUID
+    finding_id: UUID
+    role: str
+    rationale: str
+    evidence_item_id: UUID | None
+    expected_evidence: str | None
+
+
+class Finding(BaseModel):
+    id: UUID
+    investigation_id: UUID
+    attempt_id: UUID
+    classification: str
+    statement: str
+    why_it_matters: str
+    next_step: str
+    is_ai_generated: bool
+    human_review_status: str
+    provider: str  # "mock" marks deterministic rules, not model output
+    model: str
+    evidence_links: list[EvidenceLink]
+
+
+class CaseComparison(BaseModel):
+    id: UUID
+    investigation_id: UUID
+    finding_id: UUID
+    attempt_id: UUID
+    historical_case_id: UUID
+    similarity_score: float
+    similarity: str
+    differences: str
+    transferability_assessment: str
+    similarity_confidence: str
+    causation_caveat: str
+    provider: str
+    model: str
+
+
+class StartWorkflow(Request):
+    workflow_name: Literal["evidence_analysis", "historical_intelligence", "corrective_action", "verification"]
+    instructions: str | None = None

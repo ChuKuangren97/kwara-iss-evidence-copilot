@@ -16,6 +16,19 @@ class Settings(BaseSettings):
     supabase_secret_key: SecretStr | None = None     # bypasses RLS: never used for user-scoped queries
     log_level: str = "INFO"
 
+    # Model providers: "mock" is deterministic and offline; "openrouter" calls the live API.
+    llm_provider: str = "mock"
+    llm_model: str | None = None
+    embedding_provider: str = "mock"
+    embedding_model: str = "thenlper/gte-base"
+    embedding_dimensions: int = 768
+    embedding_version: str = "1"
+    openrouter_api_key: SecretStr | None = None
+
+    # Document storage: "supabase" uses Storage with the caller's own token; "local" is for development and tests.
+    storage_backend: str = "local"
+    storage_bucket: str = "source-documents"
+
     def require(self, *names: str) -> str:
         """Return the first named value, failing with the names (never the values) of any that are missing."""
         missing = [n.upper() for n in names if getattr(self, n) is None]

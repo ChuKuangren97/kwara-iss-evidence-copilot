@@ -1,16 +1,19 @@
 """API v1. Request and response shapes follow docs/contracts/openapi.json."""
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, File, Form, Response, UploadFile
 
-from app.api.v1.deps import Conn, Limit, User
-from app.schemas.common import (AuditEvent, Closure, CreateInvestigation, Facility, HistoricalCaseOriginal,
-                                HistoricalCaseSummary, Investigation, InvestigationStatus, LinkSources, Me, Page, Reason,
+from app.api.v1.deps import Conn, Limit, Token, User
+from app.schemas.common import (AuditEvent, CaseComparison, Closure, CreateInvestigation, EvidenceItem, EvidenceReview,
+                                Facility, Finding, HistoricalCaseOriginal, HistoricalCaseSummary, Investigation,
+                                InvestigationStatus, LinkSources, Me, Page, Period, Reason, SourceDocument, StartWorkflow,
                                 UpdateInvestigation, WorkflowExecution)
+from app.services.documents import service as documents
 from app.services.facilities import service as facilities
 from app.services.history import service as history
 from app.services.investigations import executions
 from app.services.investigations import service as investigations
+from app.services.investigations import workflows
 
 router = APIRouter(prefix="/api/v1")
 I = "/investigations/{investigation_id}"
@@ -102,3 +105,79 @@ def get_historical_case(case_id: UUID, conn: Conn, user: User):
 @router.get("/historical-cases/{case_id}/source", response_model=HistoricalCaseOriginal, tags=["history"])
 def get_historical_case_source(case_id: UUID, conn: Conn, user: User):
     return history.get_original(conn, case_id)
+
+
+@router.post("/documents", response_model=SourceDocument, status_code=202, tags=["evidence"])
+def upload_document(conn: Conn, user: User, token: Token, file: UploadFile = File(...), facility_id: UUID = Form(...),
+                    document_type: str = Form(..., min_length=1), supervision_period: Period = Form(...),
+                    is_synthetic: bool = Form(...)):
+    if not is_synthetic:  # ADR-006: only synthetic records are accepted
+        from app.core.errors import ApiError
+        raise ApiError(422, "validation_error", "Only synthetic documents are accepted")
+    data = file.file.read(documents.MAX_BYTES + 1)
+    return documents.upload(conn, user, token, facility_id, document_type, supervision_period, file.filename or "upload", data)
+
+
+@router.get("/documents", response_model=Page[SourceDocument], tags=["evidence"])
+def list_documents(conn: Conn, user: User, cursor: str | None = None, limit: Limit = 50, facility_id: UUID | None = None):
+    return documents.list_documents(conn, cursor, limit, facility_id)
+
+
+@router.get("/documents/{document_id}", response_model=SourceDocument, tags=["evidence"])
+def get_document(document_id: UUID, conn: Conn, user: User):
+    return documents.get(conn, document_id)
+
+
+@router.get("/documents/{document_id}/content", tags=["evidence"], response_class=Response)
+def get_document_content(document_id: UUID, conn: Conn, user: User, token: Token):
+    doc, data = documents.content(conn, token, document_id)
+    ext = doc["file_name"].rsplit(".", 1)[-1].lower()
+    return Response(data, media_type=documents.CONTENT_TYPES.get(ext, "application/octet-stream"),
+                    headers={"Content-Disposition": f'attachment; filename="{doc["id"]}.{ext}"'})
+
+
+@router.post("/documents/{document_id}/reprocess", response_model=SourceDocument, status_code=202, tags=["evidence"])
+def reprocess_document(document_id: UUID, body: Reason, conn: Conn, user: User, token: Token):
+    return documents.reprocess(conn, user, token, document_id)
+
+
+@router.get("/evidence", response_model=Page[EvidenceItem], tags=["evidence"])
+def list_evidence(conn: Conn, user: User, cursor: str | None = None, limit: Limit = 50, facility_id: UUID | None = None,
+                  source_document_id: UUID | None = None, q: str | None = None, review_status: str | None = None):
+    return documents.list_evidence(conn, cursor, limit, facility_id, source_document_id, q, review_status)
+
+
+@router.get("/evidence/{evidence_id}", response_model=EvidenceItem, tags=["evidence"])
+def get_evidence(evidence_id: UUID, conn: Conn, user: User):
+    return documents.get_evidence(conn, evidence_id)
+
+
+@router.post("/evidence/{evidence_id}/review", response_model=EvidenceItem, tags=["evidence"])
+def review_evidence(evidence_id: UUID, body: EvidenceReview, conn: Conn, user: User):
+    return documents.review_evidence(conn, user, evidence_id, body.decision, body.corrected_text, body.rationale)
+
+
+@router.post(I + "/executions", response_model=WorkflowExecution, status_code=202, tags=["workflows"])
+def start_workflow(investigation_id: UUID, body: StartWorkflow, conn: Conn, user: User):
+    # shortcut: runs synchronously in the request; Phase 5's orchestrator moves runs to the background.
+    return workflows.start(conn, user, investigation_id, body.workflow_name)
+
+
+@router.post("/executions/{execution_id}/retry", response_model=WorkflowExecution, status_code=202, tags=["workflows"])
+def retry_execution(execution_id: UUID, body: Reason, conn: Conn, user: User):
+    return workflows.retry(conn, user, execution_id)
+
+
+@router.get(I + "/findings", response_model=Page[Finding], tags=["findings"])
+def list_findings(investigation_id: UUID, conn: Conn, user: User):
+    return {"items": workflows.list_findings(conn, investigation_id), "next_cursor": None}
+
+
+@router.get("/findings/{finding_id}", response_model=Finding, tags=["findings"])
+def get_finding(finding_id: UUID, conn: Conn, user: User):
+    return workflows.get_finding(conn, finding_id)
+
+
+@router.get(I + "/comparisons", response_model=Page[CaseComparison], tags=["history"])
+def list_comparisons(investigation_id: UUID, conn: Conn, user: User):
+    return {"items": workflows.list_comparisons(conn, investigation_id), "next_cursor": None}

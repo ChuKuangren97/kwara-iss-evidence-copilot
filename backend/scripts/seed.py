@@ -52,10 +52,13 @@ def seed(conn: psycopg.Connection) -> None:
             x("insert into iss.user_scope (user_id, lga_id, facility_id) values (%s, %s, %s)",
               [sid(u["key"]), sid(s["lga"]) if "lga" in s else None, sid(s["facility"]) if "facility" in s else None])
     for d in (d for d in docs if d["seeded"]):
+        # Storage paths start with the facility id: Storage policies scope access by that first segment.
         x("""insert into iss.source_document (id, facility_id, document_type, supervision_period, file_name, storage_path)
-             values (%s, %s, %s, %s, %s, %s) on conflict (id) do nothing""",
+             values (%s, %s, %s, %s, %s, %s)
+             on conflict (id) do update set storage_path = excluded.storage_path
+             where iss.source_document.processing_status = 'queued'""",
           [sid(d["key"]), sid(d["facility"]), d["document_type"], d["supervision_period"], d["file_name"],
-           f"synthetic/{d['file_name']}"])
+           f"{sid(d['facility'])}/{sid(d['key'])}/{d['file_name']}"])
     for h in data["historical_cases"]:
         s = h["summary"]
         x("""insert into iss.historical_case (id, facility_id, title) values (%s, %s, %s)

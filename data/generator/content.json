@@ -1,0 +1,42 @@
+{
+  "notice": "SYNTHETIC DEMONSTRATION DATA. Fictional facility and records, created for testing; not real health records or Kwara State statistics.",
+  "documents": {
+    "phc02-2026-r1-checklist": {"title": "Demo PHC 02 supervision checklist, 2026-R1", "rows": [
+      ["Water available at point of care", "No", "Borehole pump not working during the visit."],
+      ["Hand-washing station functional", "No", "No running water at the station."],
+      ["Cold chain temperature log up to date", "Yes", ""],
+      ["Service registers complete", "Yes", ""]]},
+    "phc02-2026-r1-report": {"title": "Demo PHC 02 supervision report, 2026-R1", "paragraphs": [
+      "Water supply was unavailable during the visit. Staff fetch water from a community well for deliveries.",
+      "Corrective action agreed: the facility in-charge will arrange repair of the borehole pump before the 2026-R2 visit.",
+      "Cold chain temperature records were complete for the past month."]},
+    "phc02-2026-r2-checklist": {"title": "Demo PHC 02 supervision checklist, 2026-R2", "rows": [
+      ["Water available at point of care", "Yes", "Improvement recorded."],
+      ["Hand-washing station functional", "Yes", ""],
+      ["Cold chain temperature log up to date", "Yes", ""],
+      ["Service registers complete", "Yes", ""]]},
+    "phc02-2026-r2-report": {"title": "Demo PHC 02 supervision report, 2026-R2", "paragraphs": [
+      "Water was available on the day of the visit.",
+      "The borehole pump repair action from 2026-R1 is recorded as completed by the facility in-charge. No repair invoice, maintenance log or photograph was provided."]},
+    "phc02-2026-r3-checklist": {"title": "Demo PHC 02 supervision checklist, 2026-R3", "rows": [
+      ["Water available at point of care", "Yes", ""],
+      ["Hand-washing station functional", "Yes", ""],
+      ["Cold chain temperature log up to date", "Yes", ""],
+      ["Service registers complete", "Yes", ""]]},
+    "phc02-2026-r3-report": {"title": "Demo PHC 02 supervision report, 2026-R3", "paragraphs": [
+      "Staff report that the water supply remains unreliable. The borehole pump fails several times a week and water is then fetched from a community well.",
+      "No repair record or photograph of the water point fix was available for review.",
+      "Delivery room cleanliness was satisfactory."]},
+    "phc04-2026-r1-report": {"title": "Demo PHC 04 supervision report, 2026-R1", "paragraphs": [
+      "Water was unavailable during the visit. The electric pump on the single borehole had failed.",
+      "There was no maintenance arrangement for the pump and no backup water storage."]},
+    "phc04-2026-r2-followup": {"title": "Demo PHC 04 follow-up record, 2026-R2", "paragraphs": [
+      "A maintenance arrangement for the borehole pump was agreed with the facility management committee.",
+      "Water was available on each of four checks during the round, supported by dated maintenance log entries."]},
+    "phc05-2026-r1-report": {"title": "Demo PHC 05 supervision report, 2026-R1", "paragraphs": [
+      "Service registers were incomplete for several months. Registers are kept on paper by rotating staff without a handover checklist."]},
+    "phc02-2026-r3-followup": {"title": "Demo PHC 02 follow-up record, 2026-R3", "paragraphs": [
+      "Water was available on two dated checks after the corrective action was approved.",
+      "A maintenance log entry records a pump service. No record covers water reliability over several weeks."]}
+  }
+}

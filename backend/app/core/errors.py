@@ -48,6 +48,13 @@ def install(app: FastAPI) -> None:
         log.error("database error %s: %s", type(e).__name__, text)
         return JSONResponse(_body("internal_error", "Unexpected error"), status_code=500)
 
+    from ai.providers import ProviderError
+
+    @app.exception_handler(ProviderError)
+    async def provider(_: Request, e: ProviderError):
+        log.error("provider error %s", e.code)
+        return JSONResponse(_body("internal_error", "A model provider is unavailable", {"provider_error": e.code}), status_code=502)
+
     @app.exception_handler(Exception)
     async def unexpected(_: Request, e: Exception):
         log.exception("unhandled %s", type(e).__name__)

@@ -1,0 +1,19 @@
+{
+  "notice": "SYNTHETIC DEMONSTRATION DATA. Expected deterministic (mock) results for investigation INV-2026-S007.",
+  "scenario": "S7, covering S1-S4",
+  "findings": [
+    {"scenario": "S2", "classification": "contradictory_evidence",
+     "links": [{"role": "supports", "document": "phc02-2026-r3-report"}, {"role": "contradicts", "document": "phc02-2026-r3-checklist"}]},
+    {"scenario": "S1", "classification": "potential_risk",
+     "links": [{"role": "supports", "document": "phc02-2026-r1-report"}, {"role": "supports", "document": "phc02-2026-r3-report"}]},
+    {"scenario": "S3", "classification": "unverified_claim",
+     "links": [{"role": "supports", "document": "phc02-2026-r2-report"}, {"role": "missing", "expected": "repair invoice, maintenance log or photograph"}]},
+    {"scenario": "S4", "classification": "missing_evidence",
+     "links": [{"role": "supports", "document": "phc02-2026-r3-report"}, {"role": "missing", "expected": "repair record or photograph of the water point fix"}]}
+  ],
+  "historical": {
+    "retrieved_for": ["contradictory_evidence", "potential_risk"],
+    "case": "HC-2026-0001",
+    "not_retrieved": "HC-2026-0002"
+  }
+}
