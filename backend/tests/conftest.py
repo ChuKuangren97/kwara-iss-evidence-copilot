@@ -51,7 +51,7 @@ def acting(db, user_id):
             yield db
     finally:
         db.execute("reset role")
-        db.execute("select set_config('request.jwt.claims', '', true)")
+        db.execute("select set_config('request.jwt.claims', '', true), set_config('request.jwt.claim.sub', '', true)")
 
 
 class Api:

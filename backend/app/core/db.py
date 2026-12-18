@@ -18,8 +18,11 @@ def open_pool(url: str) -> None:
 
 def act_as(conn: psycopg.Connection, user_id: UUID) -> None:
     """Run the rest of this transaction as `authenticated` with the caller's claims, so RLS applies."""
-    claims = json.dumps({"sub": str(user_id), "role": "authenticated"})
-    conn.execute("select set_config('request.jwt.claims', %s, true), set_config('role', 'authenticated', true)", [claims])
+    # auth.uid() reads request.jwt.claim.sub before request.jwt.claims, so both are set, to the same id, transaction-locally.
+    sub = str(user_id)
+    claims = json.dumps({"sub": sub, "role": "authenticated"})
+    conn.execute("select set_config('request.jwt.claims', %s, true), set_config('request.jwt.claim.sub', %s, true), "
+                 "set_config('role', 'authenticated', true)", [claims, sub])
 
 
 def get_conn(user_id: UUID = Depends(current_user_id)):

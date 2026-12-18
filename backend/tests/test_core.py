@@ -13,9 +13,15 @@ from app.core.logging import RedactSecrets
 from app.main import app
 
 
-def token(key, **claims):
-    body = {"sub": str(uuid.uuid4()), "aud": "authenticated", "exp": int(time.time()) + 60, **claims}
-    return body["sub"], jwt.encode(body, key, algorithm="ES256")
+ISSUER = "https://example-ref.supabase.co/auth/v1"
+
+
+def token(key, drop=(), **claims):
+    body = {"sub": str(uuid.uuid4()), "aud": "authenticated", "iss": ISSUER, "exp": int(time.time()) + 60, **claims}
+    sub = body["sub"]
+    for name in drop:
+        body.pop(name)
+    return sub, jwt.encode(body, key, algorithm="ES256")
 
 
 @pytest.fixture
@@ -27,6 +33,7 @@ def keys(monkeypatch):
             return type("K", (), {"key": private.public_key()})
 
     monkeypatch.setattr(auth, "jwks", lambda: Jwks())
+    monkeypatch.setattr(auth.settings, "supabase_url", "https://example-ref.supabase.co/")
     return private
 
 
@@ -46,6 +53,19 @@ def test_expired_wrong_audience_and_foreign_key_rejected(keys):
     for t in (token(keys, exp=1)[1], token(keys, aud="anon")[1], token(ec.generate_private_key(ec.SECP256R1()))[1]):
         with pytest.raises(auth.ApiError):
             auth.current_user_id(f"Bearer {t}")
+
+
+@pytest.mark.parametrize("missing", ["exp", "sub", "aud", "iss"])
+def test_required_claims(keys, missing):
+    with pytest.raises(auth.ApiError):
+        auth.current_user_id(f"Bearer {token(keys, drop=[missing])[1]}")
+
+
+@pytest.mark.parametrize("iss", ["https://other-ref.supabase.co/auth/v1", "https://example-ref.supabase.co",
+                                 "https://example-ref.supabase.co/auth/v1/"])
+def test_wrong_issuer_rejected(keys, iss):
+    with pytest.raises(auth.ApiError):
+        auth.current_user_id(f"Bearer {token(keys, iss=iss)[1]}")
 
 
 def test_api_requires_a_token():
