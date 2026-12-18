@@ -1,114 +1,155 @@
-# Kwara ISS Evidence & Action Copilot
+# ISS Evidence & Action Copilot
 
-A prototype decision-support platform for investigating Integrated Supportive Supervision (ISS) evidence in Primary Healthcare (PHC) facilities in Kwara State.
+**AI-centred investigative intelligence for Integrated Supportive Supervision (ISS) in Kwara State primary healthcare.**
 
-The copilot is being designed to help supervision officers move from scattered supervision records to traceable findings and actionable corrective recommendations. It brings document evidence, historical cases and corrective-action outcomes into a single workspace, while keeping human review, approval and verification explicit at every consequential step.
+ISS Evidence & Action Copilot helps supervisors investigate reported issues in Primary Healthcare Centres (PHCs), examine supporting evidence, detect inconsistencies and missing information, compare cases across facilities and supervision periods, develop corrective actions, and assess whether follow-up evidence shows a verifiable improvement.
 
-> **Status:** This repository is at the foundation/scaffolding stage. The application, database schema and AI workflows described below are planned, not yet implemented.
+**Core principle:** Evidence drives investigation. Investigation drives action. Follow-up evidence drives verification.
 
-## The problem
+> **Project status:** The repository is at the foundation stage. Only the directory scaffold, licence and documentation exist. The application, database schema, AI workflows and demonstration data described here are **planned, not implemented**.
 
-Supervision of primary healthcare facilities produces records that are difficult to reason about at scale:
+## Why this exists
 
-- **Reviewing supervision records is slow and fragmented.** Observations are spread across documents, spreadsheets and visit reports, often with inconsistent structure.
-- **Recurring issues are hard to see.** Problems that appear across facilities or across successive visits are not easily connected.
-- **Reports can contradict each other.** A later report may close an issue that earlier evidence suggests is unresolved, and reconciling those accounts requires manual cross-checking.
-- **Corrective actions are difficult to trace.** It is often unclear which action was taken, on what evidence, and with what outcome.
-- **Reported resolutions are rarely verified.** An action marked "completed" is not the same as an outcome independently confirmed by evidence.
+Supervision of primary healthcare facilities generates records that are difficult to reason about at scale:
 
-The result is that supervision effort can be repeated, gaps persist, and decisions lack a clear evidence trail.
+- Observations are scattered across visit reports, spreadsheets and documents with inconsistent structure.
+- Recurring problems across facilities or successive supervision periods are hard to connect.
+- Later reports may contradict earlier evidence, and reconciling them is manual work.
+- Corrective actions are difficult to trace from an issue to the evidence that justified them and to the outcome that followed.
+- An action marked *completed* is frequently treated as resolved without independent evidence of improvement.
 
-## Proposed solution
+The platform is being designed to replace that fragmentation with a persistent, evidence-linked investigation record.
 
-The platform will provide a single workspace that:
+## What the system is
 
-- **Ingests and processes supervision documents**, converting them into structured, searchable records.
-- **Extracts structured observations and source-linked evidence**, so every finding can be traced back to its original passage.
-- **Identifies discrepancies and recurring issues** across visits and facilities.
-- **Investigates similar historical cases** across facilities to surface prior interventions and their outcomes.
-- **Helps officers examine previous corrective actions** and what happened after they were implemented.
-- **Drafts evidence-backed findings and corrective-action recommendations** with explicit evidence references and stated limitations.
-- **Supports human review, approval and independent verification**, with approval, completion and verification kept as distinct states.
+A workspace for **investigative intelligence**, not a chatbot, a general-purpose AI assistant, a static analytics dashboard or a healthcare management system. AI workflows do the work of retrieving evidence, comparing records, surfacing historical precedents and drafting actions; supervisors examine, decide and close cases.
 
-**AI-generated findings and recommendations are decision-support outputs. They are not authoritative government decisions and do not replace the judgement or accountability of human officers.**
+An investigation is a first-class, persistent entity. It keeps its objective, source records, findings, evidence links, historical comparisons, workflow execution history, proposed and approved actions, follow-up evidence, verification assessments and human decisions together for the life of the case. It can be paused, resumed and revisited without losing history.
 
-## Core capabilities
+### Investigative lifecycle
 
-The intended product is organised around the following modules:
+1. **Investigation initiation** — a supervisor selects a facility, supervision period, relevant ISS records and an objective; a persistent investigation is created.
+2. **Evidence ingestion and extraction** — documents are processed into structured observations with source references and extraction status.
+3. **Evidence analysis** — contradictions, discrepancies and missing or incomplete evidence are identified; findings are classified.
+4. **Historical intelligence** — similar cases across facilities and LGAs are retrieved; context, contributing factors, prior interventions and documented outcomes are compared.
+5. **Corrective action development** — specific proposals are drafted with responsible roles, deadlines, measurable success criteria and required verification evidence.
+6. **Human review and approval** — supervisors approve, modify or reject findings and actions, or request more investigation; decisions are recorded.
+7. **Follow-up verification** — subsequent evidence is compared against the original issue and approved criteria; an assessment is produced for human review.
+8. **Human closure** — a supervisor makes the final closure decision and the complete history is preserved.
 
-| Module | Purpose |
+See [architecture documentation](docs/architecture.md) for the system design and [data model](docs/data-model.md) for the persistent entities and state transitions.
+
+## How the AI works
+
+A single **Investigation Orchestrator** manages investigation state, coordinates four specialised workflows, invokes tools, passes structured outputs between stages, handles failures and retries, enforces human approval gates and persists execution history. It is not a set of disconnected chatbots or independently acting agents.
+
+| Specialised workflow | Responsibility |
 | --- | --- |
-| **Overview** | An editorial entry point summarising priority investigations, pending human decisions, verification queues and recent supervision activity, with a clear next step for each item. |
-| **Evidence Library** | A searchable register of processed documents with status, type, facility and reporting-period filters. |
-| **Document Import** | An upload and processing workspace that tracks queued documents through extraction, structuring and human review. |
-| **AI Investigations** | A workbench that assembles evidence, recorded agent activity, findings, related cases and a draft recommendation for a single investigation question. |
-| **Corrective Actions** | A master-detail workspace for reviewing, approving, returning or rejecting draft actions, recording verification evidence, and inspecting decision history. |
-| **Facilities & History** | Facility profiles with supervision history, related investigations, cases and corrective actions. |
+| **Investigation & Evidence Analysis** | Extract observations, identify contradictions and gaps, classify findings, produce source-linked analysis. |
+| **Historical Intelligence** | Retrieve and compare historical cases across facilities and LGAs, examine prior interventions and outcomes, assess transferability. |
+| **Corrective Action** | Translate validated findings into draft actions with owners, deadlines, success criteria and verification requirements. |
+| **Verification** | Retrieve follow-up evidence, compare it with approved criteria, assess progress and produce a verification assessment for human review. |
 
-## How AI investigations work
+Execution is observable through workflow/stage status, tools invoked, source records used, structured inputs and outputs, timestamps, errors and retries. The system records concise decision summaries and evidence references — **private model chain-of-thought is never exposed**.
 
-The intended investigation workflow is:
+Full details: [AI workflows](docs/ai-workflows.md).
 
-1. **Receive an investigation question** about a facility, indicator or suspected issue.
-2. **Retrieve relevant facility records and historical evidence** from the evidence store.
-3. **Compare records and identify discrepancies**, including contradictions between reports.
-4. **Examine similar cases across facilities** to find prior interventions and their recorded outcomes.
-5. **Produce findings with traceable evidence references**, distinguishing retrieved evidence from AI interpretation.
-6. **Draft recommendations for human review**, labelled as drafts until an officer approves them.
+### Evidence and trust
 
-Two guardrails are central to the design:
+Every important AI-generated finding carries a traceable relationship to its supporting evidence. The classification model distinguishes confirmed findings, contradictory evidence, missing or incomplete evidence, unverified claims, potential risks, AI hypotheses, historical similarities, proposed actions and verified intervention outcomes.
 
-- **Similarity does not establish a shared cause.** Related cases are references for consideration, not proof of causation.
-- **Reported completion does not equal independent verification.** Verification requires a human-recorded evidence note.
+Two non-negotiable guardrails:
 
-## Technology stack
+- **Similarity does not establish a shared cause.** A historical case is a reference, not proof of the same underlying cause, and a previously successful intervention is not automatically appropriate here.
+- **Reported completion is not independent verification.** Verification requires follow-up evidence assessed against the approved criteria.
 
-The following stack is **planned** and has not yet been implemented:
+An AI-generated hypothesis cannot silently become a confirmed fact; historical outcomes are never presented as current-case evidence; and unavailable evidence is reported as a limitation rather than invented.
 
-- **Frontend:** React, Vite, TypeScript.
-- **Backend:** Python, FastAPI, Pydantic.
-- **Database and storage:** Supabase PostgreSQL, Supabase Storage and pgvector.
-- **Evidence visualization:** React Flow / XYFlow.
-- **Document processing:** PyMuPDF, python-docx, openpyxl and OCR tooling.
-- **Testing:** Vitest and Pytest.
+## Functional workspaces
+
+| Workspace | Purpose |
+| --- | --- |
+| **Overview** | Operational intelligence: active investigations, unresolved issues, pending approvals, verified resolutions, trends, facility/LGA comparisons, critical findings, historical precedents, verification queue and agent activity. |
+| **Investigations** | Investigation list, filtering and creation; status and history for each case. |
+| **Investigation Workbench** | The **centrepiece**: context, classified findings, evidence inspection, interactive evidence relationship graph, historical comparisons, workflow activity, source references, timeline, draft actions and human review controls. A supervisor can move from any finding to its exact source evidence. |
+| **Evidence Library** | Uploaded records and extracted observations with metadata, search, filtering, source inspection and links to related findings and investigations. |
+| **Historical Intelligence** | Case retrieval, cross-facility comparison, previous interventions and outcomes, similarity and transferability assessments. |
+| **Corrective Actions** | Draft proposals, approval and modification, roles and deadlines, success criteria, progress tracking and verification requirements. |
+| **Verification** | Follow-up evidence, comparison with the original issue and approved action, verification assessments, unresolved gaps and human closure decisions. |
+| **Reports** | Issue trends, facility/LGA comparisons, recurring problems, action performance, verification outcomes and evidence completeness. |
+
+The Overview is a substantial workspace, but it supports the investigation rather than replacing it.
+
+## Technology architecture
+
+**Planned** stack; nothing below is installed or running in this repository.
+
+- **Frontend:** React, Vite, TypeScript, React Router, TanStack Query for server state, and **Astryx** as the design-system/component direction.
+- **Backend:** Python, FastAPI and Pydantic in a modular monolith; asynchronous in-process job execution for the prototype.
+- **Database and persistence:** Supabase PostgreSQL with pgvector for similarity retrieval, Supabase Storage for source documents, SQLAlchemy and Alembic for schema management.
+- **AI orchestration:** an explicit Python state-machine orchestrator in `ai/`, a tool registry and a model/provider abstraction with a deterministic mock adapter for demos.
+- **Document processing:** PyMuPDF, python-docx, openpyxl and optional OCR tooling.
+- **Evidence visualisation:** React Flow / XYFlow in the Investigation Workbench.
+- **Authentication:** Supabase Auth with supervisor, reviewer and administrator roles; row-level security plus API-level checks.
+- **Testing:** Vitest (frontend), Pytest (backend and AI), and scenario-based evaluation under `ai/evaluation/`.
+
+Architectural choices, alternatives and trade-offs are recorded in [decision records](docs/decisions/ADR/). The frontend design direction is documented in [design system](docs/design/DESIGN_SYSTEM.md).
 
 ## Repository structure
 
 ```text
-frontend/   React presentation, interactions, dashboard and evidence graph
-backend/    FastAPI API, authorization, database operations and application services
-ai/         Document interpretation, retrieval, investigation orchestration,
-            comparison and recommendation drafting
+frontend/   React presentation, workspaces and the Investigation Workbench
+backend/    FastAPI API, authorization, persistence access and application services
+ai/         Orchestrator, specialised workflows, tools, retrieval, extraction, evaluation
 supabase/   PostgreSQL migrations, database tests and seed configuration
-data/       Synthetic data generation and evaluation datasets
-docs/       Architecture, design, evaluation and technical decisions
+data/       Synthetic document generation and evaluation datasets
+docs/       Architecture, data model, AI workflows, roadmap, design and decisions
 .github/    Workflows, issue templates and pull request template
 ```
 
-The project follows a **modular monolith** architecture, not a microservices architecture.
+The project is a **modular monolith**, not a microservices architecture. The existing scaffold folders are a starting point; workspace folders will be aligned to the information architecture above during implementation.
 
-## Project status
+## Implementation status
 
-The repository currently contains only the directory scaffold and its supporting documentation. Application functionality, database migrations and AI workflows are **not yet implemented**. There is no running application, no backend service and no populated database at this stage.
+| Category | Status |
+| --- | --- |
+| Repository scaffold, licence, documentation | Implemented |
+| Product workspaces, API, database schema, AI workflows, synthetic dataset | Planned prototype capabilities |
+| Demo AI runs driven by recorded tool events and a mock provider adapter | Planned simulation approach for the prototype, where a live provider is unavailable |
+| DHIS2, KoboToolbox, government system integration, production SSO, large-scale OCR | Future integrations — not available and not assumed |
 
 ## Synthetic data and privacy
 
-The prototype uses **fictional PHC facilities and synthetic supervision records** for demonstrations and testing. It does not contain real Kwara government records, patient records or personal data. Any future demonstration data will remain synthetic unless explicitly stated otherwise.
+The prototype uses **fictional PHCs, personnel, records, metrics and outcomes**. The planned demonstration dataset covers five fictional PHCs across three fictional LGAs, multiple supervision periods, a recurring issue, a contradictory report, missing or incomplete evidence, a similar historical case at another PHC, a previous corrective intervention, a documented follow-up outcome and a new investigation awaiting a corrective-action decision.
+
+These records are demonstration and test artefacts only. They are **not** Kwara State health statistics, government records or patient data. No live DHIS2, KoboToolbox or government connection is assumed. See [data model and seed plan](docs/data-model.md).
+
+## Getting started
+
+There is no runnable application yet, so no setup commands are claimed as verified. Once implementation begins, verified setup instructions will be added here and this notice removed. Until then, start with the documentation:
+
+- [Architecture](docs/architecture.md)
+- [Data model](docs/data-model.md)
+- [AI workflows](docs/ai-workflows.md)
+- [Implementation roadmap](docs/implementation-roadmap.md)
+- [Frontend design system](docs/design/DESIGN_SYSTEM.md)
 
 ## Development roadmap
 
-The planned implementation sequence is:
+The roadmap prioritises one compelling, working end-to-end investigation over disconnected features:
 
-1. **Architecture and technical specifications.**
-2. **Database and API foundations.**
-3. **Document ingestion and extraction.**
-4. **Evidence retrieval and discrepancy detection.**
-5. **AI investigation workflow.**
-6. **Frontend integration and evidence visualization.**
-7. **Evaluation and demonstration.**
+1. Architecture and technical specifications.
+2. Database and persistent investigation foundations.
+3. Document ingestion and source-linked extraction.
+4. Evidence retrieval, discrepancy detection and historical intelligence.
+5. Orchestrated investigation, corrective-action drafting and human review.
+6. Frontend integration, Investigation Workbench and evidence visualisation.
+7. Follow-up verification, evaluation and end-to-end demonstration.
+
+Phases, exit criteria and enhancements are detailed in [implementation roadmap](docs/implementation-roadmap.md).
 
 ## Contributing and licensing
 
-Contributions are welcome as the project develops. Please open an issue to discuss significant changes before submitting a pull request, keep changes focused, and include relevant tests where practical.
+Contributions are welcome. Please open an issue to discuss significant changes before submitting a pull request, keep changes focused, and include relevant tests where practical. Do not submit real health or personal data.
 
-This project is released under the **MIT License**. See [LICENSE](LICENSE) for the full text.
+Released under the [MIT License](LICENSE).
