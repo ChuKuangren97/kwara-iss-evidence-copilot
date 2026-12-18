@@ -1,6 +1,6 @@
 # ADR-006: Synthetic-only demonstration data and no assumed integrations
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026
 
 ## Context

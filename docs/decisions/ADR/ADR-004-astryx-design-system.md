@@ -1,6 +1,6 @@
 # ADR-004: Astryx as the frontend design-system direction
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026
 
 ## Context

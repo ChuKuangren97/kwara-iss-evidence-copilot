@@ -1,6 +1,6 @@
 # ADR-003: Single orchestrator with four specialised workflows
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026
 
 ## Context

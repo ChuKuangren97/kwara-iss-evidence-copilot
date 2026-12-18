@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-These records explain significant technology and product decisions for ISS Evidence & Action Copilot. All are currently **Proposed**; none describes implemented code.
+These records explain significant technology and product decisions for ISS Evidence & Action Copilot. All six are **Accepted**; none describes implemented code.
 
 - [ADR-001: AI-centred investigative platform](ADR/ADR-001-ai-centred-investigative-platform.md)
 - [ADR-002: Modular monolith with a persistent investigation entity](ADR/ADR-002-modular-monolith-with-persistent-investigation.md)

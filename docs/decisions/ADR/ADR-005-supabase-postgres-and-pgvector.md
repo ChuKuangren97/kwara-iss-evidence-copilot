@@ -1,6 +1,6 @@
 # ADR-005: Supabase PostgreSQL, Storage and pgvector for evidence and provenance
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026
 
 ## Context
@@ -10,6 +10,10 @@ The system needs relational integrity for investigations and audit records, vect
 ## Decision
 
 Use managed **Supabase PostgreSQL** with **pgvector** for similarity retrieval, **Supabase Storage** for uploaded source documents and **Supabase Auth** for demo users. Manage schema with SQLAlchemy models and Alembic migrations under `supabase/migrations/`; enforce critical constraints and RLS in the database and repeat checks in backend services.
+
+## Amendment (Phase 2)
+
+Schema management changed from "SQLAlchemy models and Alembic migrations" to **plain versioned SQL files in `supabase/migrations/`**, applied in order by a short runner that records them in `iss.schema_migrations`, with psycopg for queries. Reason: the schema is mostly constraints, triggers, row-level security policies and grants, which Alembic would only wrap as raw SQL, and the backend needs no ORM. The storage, pgvector and RLS decision is unchanged. Applied migrations are never edited; fixes are new files.
 
 ## Alternatives considered
 

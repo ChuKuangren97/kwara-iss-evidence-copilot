@@ -4,7 +4,7 @@
 
 ## 1. Sequencing principle
 
-Deliver a thin but complete path: **start an investigation → ingest evidence → analyse → compare history → draft an action → human approval → follow-up evidence → verification → human closure**. Every phase must make that path more real, not add a standalone feature that cannot be demonstrated.
+Deliver a thin but complete path: **start an investigation → ingest evidence → analyse → human finding review → compare history → draft an action → human approval → follow-up evidence → verification → human closure**. Every phase must make that path more real, not add a standalone feature that cannot be demonstrated.
 
 The Investigation Workbench is the centrepiece; the Overview and other workspaces are built around it.
 
@@ -14,57 +14,63 @@ The Investigation Workbench is the centrepiece; the Overview and other workspace
 
 - Finalise architecture, data model, workflow contracts and decision records.
 - Agree naming, status vocabularies and evidence classification across docs and code.
-- Define API contracts and typed workflow input/output schemas.
+- Define [API contracts and typed workflow input/output schemas](contracts/README.md).
+- Specify the [synthetic demonstration dataset](synthetic-dataset.md).
 - Exit criteria: documentation is internally consistent; an implementer can build from it without reconstructing the product vision.
 
 ### Phase 2 — Database and persistent investigation foundations (core)
 
 - Supabase PostgreSQL schema, constraints, enums and indexes; pgvector enabled.
-- Tables for investigations, evidence, findings, comparisons, actions, verification and human decisions.
-- Row-level security and seeded demo users.
+- Tables for investigations, evidence, findings, comparisons, historical cases, executions and attempts, actions, verification and human decisions.
+- Row-level security (including restricted historical records and shared summaries), user scope assignments and seeded demo users.
+- Configure the project from local environment variables ([configuration](configuration.md)).
+- Backend persistence and lifecycle transition service, with no UI.
+- Write the synthetic source documents, manifests, expected results and seed records, including historical cases.
 - Append-only audit events and migration baseline.
-- Exit criteria: an investigation can be created, linked to facilities and evidence, paused, resumed and closed through documented state transitions.
+- Exit criteria: an investigation can be created, linked to facilities and evidence, paused, resumed, cancelled and closed through documented state transitions, verified by backend and database tests; the synthetic documents and seed records exist.
 
-### Phase 3 — Document ingestion and source-linked extraction (core)
+### Phases 3–4 — Evidence and intelligence engine (core, merged)
 
-- Upload and storage flow for synthetic ISS documents.
-- Extract observations with `SourceDocument`/`EvidenceItem` records, location references, extraction status and confidence.
-- Human review states for extracted fields.
-- Evidence Library read views and source inspection.
-- Exit criteria: a synthetic document becomes searchable evidence items with intact provenance.
+Phases 3 and 4 are delivered together as one capability. Later phases keep their numbers. Depends on Phase 2.
 
-### Phase 4 — Evidence retrieval, discrepancy detection and historical intelligence (core)
-
-- Embedding-based retrieval and deterministic evidence filters.
-- `evidence.compare` producing contradiction, missing and incomplete evidence links.
-- Historical case index, retrieval and comparison with differences and transferability notes.
-- Dedupe for near-duplicate evidence and cases.
-- Exit criteria: the analysis and historical workflows produce typed, source-linked outputs; the causation caveat is enforced.
+- Synthetic source documents (text-based PDF, DOCX and XLSX) generated from the [dataset specification](synthetic-dataset.md).
+- Upload and ingestion API: file checks, private Storage under `<facility_id>/…` enforced by Storage policies with the user's own token, extraction into `EvidenceItem` records with location, method, status, confidence and structured observations.
+- Human review API for extracted evidence (verify, flag, correct by superseding).
+- Provider interface for language models and embeddings: OpenRouter adapters and deterministic mock adapters, with every stored output labelled by provider and model.
+- Embeddings (`vector(768)`) for evidence and shared historical summaries; semantic retrieval within scope; historical retrieval over shared, de-identified summaries only.
+- Workflow A (evidence analysis): contradictions, missing evidence, unverified claims and recurrence, persisted as findings with evidence links.
+- Workflow B (historical intelligence): comparisons with differences, previous intervention, transferability and the causation caveat.
+- Exit criteria: the seeded dataset is ingested; both workflows produce schema-valid, evidence-linked, persisted outputs in tests; cross-facility retrieval exposes only shared summaries; the causation caveat is enforced.
 
 ### Phase 5 — Orchestrated investigation, action drafting and human review (core)
 
-- Investigation Orchestrator with stage dependencies, retries and persisted execution history.
-- Workflow A (Investigation & Evidence Analysis) and Workflow B (Historical Intelligence) wired in.
+Backend only. Depends on Phases 2 and 3–4.
+
+- Investigation Orchestrator with stage dependencies, attempts, retries and persisted execution history.
+- Workflows A and B wired in.
 - Workflow C (Corrective Action) producing drafts with owners, deadlines, criteria and verification requirements.
-- Human decision gates for findings and actions; approval/modify/reject/return flows.
-- Investigation Workbench: findings, evidence inspection, graph, comparisons, workflow activity, timeline, actions and controls.
-- Exit criteria: a supervisor can move from a finding to exact source evidence and approve or reject a draft action; no gate can be bypassed.
+- Finding and action gates, with their decision, pause, resume, cancel and execution APIs.
+- Exit criteria: API tests take a seeded investigation from analysis to an approved or rejected action, trace a finding to exact source evidence, and show that no gate can be bypassed.
 
 ### Phase 6 — Frontend integration and evidence visualisation (core)
 
-- React/Vite/TypeScript app with React Router and typed API client; Astryx design system applied through semantic tokens and themes.
-- Seven workspaces with the Investigation Workbench as the primary route.
+Depends on Phases 3–4 and 5. Has two parts, in order.
+
+- **6a, application foundation:** React/Vite/TypeScript app with React Router, sign-in and a typed API client generated from the contract; Astryx applied through semantic tokens and themes.
+- **6b, Investigation Workbench and workspaces:** findings, evidence inspection, comparisons, workflow activity, timeline, actions and review controls, with the Workbench as the primary route; Overview, Investigations, Evidence Library, Historical Intelligence and Corrective Actions.
 - Interactive evidence relationship graph with a text-equivalent connection index.
 - Responsive layouts and accessible interaction states.
-- Exit criteria: the full lifecycle is usable in the UI at desktop and mobile widths; no fabricated data is shown.
+- Exit criteria: from investigation creation to action approval and follow-up upload is usable in the UI at desktop and mobile widths; no fabricated data is shown.
 
 ### Phase 7 — Follow-up verification, evaluation and demonstration (core)
 
+Depends on Phases 5 and 6.
+
 - Workflow D (Verification) with follow-up evidence and criterion-by-criterion assessment.
-- Human closure decision and preserved investigation history.
-- Reports: trends, comparisons, action performance, verification outcomes and evidence completeness.
-- Evaluation scenarios and expected outputs; end-to-end scripted demonstration.
-- Exit criteria: the demo covers a recurring issue, a contradictory report, missing evidence, a historical precedent, a previous intervention, a follow-up outcome and a new investigation awaiting a decision.
+- Human assessment acceptance and closure decision, with preserved investigation history.
+- Verification and Reports workspaces: trends, comparisons, action performance, verification outcomes and evidence completeness.
+- Evaluation scenarios run against the expected results; end-to-end scripted demonstration.
+- Exit criteria: the full lifecycle is usable in the UI; the demo covers a recurring issue, a contradictory report, missing evidence, a historical precedent, a previous intervention, a follow-up outcome and a new investigation awaiting a decision.
 
 ## 3. Important enhancements
 
@@ -92,7 +98,7 @@ Explicitly out of scope for the hackathon:
 
 | Category | Meaning |
 | --- | --- |
-| **Core prototype requirement** | Needed for the end-to-end demonstration; phases 1–7 above. |
+| **Core prototype requirement** | Needed for the end-to-end demonstration; phases 1, 2, 3–4, 5, 6 and 7 above. |
 | **Important enhancement** | Improves quality but can follow a working demo. |
 | **Production-oriented future work** | Not part of the hackathon prototype. |
 
@@ -101,14 +107,15 @@ Explicitly out of scope for the hackathon:
 | Lifecycle stage | Phase(s) |
 | --- | --- |
 | Investigation initiation | 2, 6 |
-| Evidence ingestion and extraction | 3 |
-| Evidence analysis | 4, 5 |
-| Historical intelligence | 4, 5 |
+| Evidence ingestion and extraction | 3–4 |
+| Evidence analysis | 3–4, 5 |
+| Human finding review | 5, 6 |
+| Historical intelligence | 3–4, 5 |
 | Corrective action development | 5 |
-| Human review and approval | 5, 6 |
+| Human action approval | 5, 6 |
 | Follow-up verification | 7 |
 | Human closure | 2, 7 |
 
 ## 7. Current state
 
-No phase has been started. The repository contains only the scaffold, licence and documentation. No implementation, dependency installation, migration, generated data or test result exists to report.
+Phases 1, 2 and 3–4 are complete, awaiting approval to start Phase 5. Phases 3–4 delivered synthetic documents, upload and extraction, evidence review, embeddings, and Workflows A and B with persisted, evidence-linked findings and comparisons. Model output is mocked until an OpenRouter key and model are set; real sign-in and Supabase Storage are untested until `SUPABASE_URL` and the publishable key are set.

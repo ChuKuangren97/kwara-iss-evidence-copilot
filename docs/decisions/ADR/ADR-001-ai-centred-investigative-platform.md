@@ -1,6 +1,6 @@
 # ADR-001: AI-centred investigative platform
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026
 
 ## Context
@@ -12,6 +12,8 @@ The earlier direction described a supervision dashboard with an AI assistant att
 ISS Evidence & Action Copilot is an **AI-centred investigative intelligence platform**. The Investigation Workbench is the primary experience. The Overview and other workspaces support the investigative lifecycle: initiate → ingest → analyse → compare history → draft action → human review → verification → human closure.
 
 The product is not described as a chatbot, general-purpose assistant, static analytics dashboard or healthcare management system.
+
+Clarification at acceptance: the lifecycle above is abbreviated. Human finding review happens between analysis and history comparison (see [data model](../../data-model.md#4-lifecycle-states)). The decision is unchanged.
 
 ## Alternatives considered
 

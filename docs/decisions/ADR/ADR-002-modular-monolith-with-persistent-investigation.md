@@ -1,6 +1,6 @@
 # ADR-002: Modular monolith with a persistent investigation entity
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026
 
 ## Context

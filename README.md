@@ -6,7 +6,7 @@ ISS Evidence & Action Copilot helps supervisors investigate reported issues in P
 
 **Core principle:** Evidence drives investigation. Investigation drives action. Follow-up evidence drives verification.
 
-> **Project status:** The repository is at the foundation stage. Only the directory scaffold, licence and documentation exist. The application, database schema, AI workflows and demonstration data described here are **planned, not implemented**.
+> **Project status:** Phases 1, 2 and 3–4 are implemented: database, row-level security, investigation lifecycle, document ingestion and extraction, embeddings, evidence analysis and historical comparison, tested against a hosted Supabase project. Model output is **mocked** (deterministic rules, templates and a hashing embedder) until an OpenRouter key and model are configured. Orchestration, human review gates, corrective actions and the frontend are **planned, not implemented**.
 
 ## Why this exists
 
@@ -30,12 +30,13 @@ An investigation is a first-class, persistent entity. It keeps its objective, so
 
 1. **Investigation initiation** — a supervisor selects a facility, supervision period, relevant ISS records and an objective; a persistent investigation is created.
 2. **Evidence ingestion and extraction** — documents are processed into structured observations with source references and extraction status.
-3. **Evidence analysis** — contradictions, discrepancies and missing or incomplete evidence are identified; findings are classified.
-4. **Historical intelligence** — similar cases across facilities and LGAs are retrieved; context, contributing factors, prior interventions and documented outcomes are compared.
-5. **Corrective action development** — specific proposals are drafted with responsible roles, deadlines, measurable success criteria and required verification evidence.
-6. **Human review and approval** — supervisors approve, modify or reject findings and actions, or request more investigation; decisions are recorded.
-7. **Follow-up verification** — subsequent evidence is compared against the original issue and approved criteria; an assessment is produced for human review.
-8. **Human closure** — a supervisor makes the final closure decision and the complete history is preserved.
+3. **Evidence analysis** — contradictions, discrepancies and missing or incomplete evidence are identified; findings are classified and linked to evidence.
+4. **Human finding review** — supervisors confirm or reject findings, or request more evidence or investigation.
+5. **Historical intelligence** — similar cases across facilities and LGAs are retrieved; context, contributing factors, prior interventions and documented outcomes are compared.
+6. **Corrective action development** — specific proposals are drafted with responsible roles, deadlines, measurable success criteria and required verification evidence.
+7. **Human action approval** — supervisors approve, modify, reject or return proposals; decisions are recorded.
+8. **Implementation and follow-up** — approved actions are carried out and follow-up evidence is attached.
+9. **Verification and human closure** — follow-up is assessed against the approved criteria; a supervisor makes the final closure decision and the complete history is preserved.
 
 See [architecture documentation](docs/architecture.md) for the system design and [data model](docs/data-model.md) for the persistent entities and state transitions.
 
@@ -46,7 +47,7 @@ A single **Investigation Orchestrator** manages investigation state, coordinates
 | Specialised workflow | Responsibility |
 | --- | --- |
 | **Investigation & Evidence Analysis** | Extract observations, identify contradictions and gaps, classify findings, produce source-linked analysis. |
-| **Historical Intelligence** | Retrieve and compare historical cases across facilities and LGAs, examine prior interventions and outcomes, assess transferability. |
+| **Historical Intelligence** | Retrieve and compare de-identified historical case summaries across facilities and LGAs, examine prior interventions and outcomes, assess transferability. |
 | **Corrective Action** | Translate validated findings into draft actions with owners, deadlines, success criteria and verification requirements. |
 | **Verification** | Retrieve follow-up evidence, compare it with approved criteria, assess progress and produce a verification assessment for human review. |
 
@@ -86,8 +87,8 @@ The Overview is a substantial workspace, but it supports the investigation rathe
 
 - **Frontend:** React, Vite, TypeScript, React Router, TanStack Query for server state, and **Astryx** as the design-system/component direction.
 - **Backend:** Python, FastAPI and Pydantic in a modular monolith; asynchronous in-process job execution for the prototype.
-- **Database and persistence:** Supabase PostgreSQL with pgvector for similarity retrieval, Supabase Storage for source documents, SQLAlchemy and Alembic for schema management.
-- **AI orchestration:** an explicit Python state-machine orchestrator in `ai/`, a tool registry and a model/provider abstraction with a deterministic mock adapter for demos.
+- **Database and persistence:** Supabase PostgreSQL with pgvector for similarity retrieval, Supabase Storage for source documents, versioned SQL migrations in `supabase/migrations/` applied by a small runner, and psycopg for queries.
+- **AI orchestration:** an explicit Python state-machine orchestrator in `ai/`, a tool registry and a model/provider abstraction: OpenRouter for the language model and embeddings, plus a deterministic mock adapter.
 - **Document processing:** PyMuPDF, python-docx, openpyxl and optional OCR tooling.
 - **Evidence visualisation:** React Flow / XYFlow in the Investigation Workbench.
 - **Authentication:** Supabase Auth with supervisor, reviewer and administrator roles; row-level security plus API-level checks.
@@ -114,7 +115,8 @@ The project is a **modular monolith**, not a microservices architecture. The exi
 | Category | Status |
 | --- | --- |
 | Repository scaffold, licence, documentation | Implemented |
-| Product workspaces, API, database schema, AI workflows, synthetic dataset | Planned prototype capabilities |
+| Database schema, row-level security, investigation lifecycle API, synthetic seed data | Implemented and tested (Phase 2) |
+| Document ingestion, AI workflows, remaining API, frontend workspaces, synthetic source files | Planned prototype capabilities |
 | Demo AI runs driven by recorded tool events and a mock provider adapter | Planned simulation approach for the prototype, where a live provider is unavailable |
 | DHIS2, KoboToolbox, government system integration, production SSO, large-scale OCR | Future integrations — not available and not assumed |
 
@@ -126,11 +128,26 @@ These records are demonstration and test artefacts only. They are **not** Kwara 
 
 ## Getting started
 
-There is no runnable application yet, so no setup commands are claimed as verified. Once implementation begins, verified setup instructions will be added here and this notice removed. Until then, start with the documentation:
+Requires Python 3.12 and a hosted Supabase project; no Docker. Put the variables from [configuration](docs/configuration.md) in a `.env` at the repository root (it is git-ignored). From `backend/`, in PowerShell:
+
+```powershell
+python -m venv .venv; .venv\Scripts\python -m pip install -e ".[dev]"
+.venv\Scripts\python -m scripts.migrate          # apply supabase/migrations
+.venv\Scripts\python -m scripts.create_app_role  # restricted DB role; writes DATABASE_URL to .env
+.venv\Scripts\python -m scripts.seed             # synthetic dataset (idempotent)
+.venv\Scripts\python -m scripts.ingest           # generate, store and extract the synthetic documents; embed summaries
+.venv\Scripts\python -m pytest                   # runs against the hosted database, rolled back per test
+.venv\Scripts\python -m uvicorn app.main:app     # API at /api/v1; needs SUPABASE_URL for sign-in
+```
+
+Further reading:
 
 - [Architecture](docs/architecture.md)
 - [Data model](docs/data-model.md)
 - [AI workflows](docs/ai-workflows.md)
+- [API and workflow contracts](docs/contracts/README.md)
+- [Synthetic dataset](docs/synthetic-dataset.md)
+- [Configuration](docs/configuration.md)
 - [Implementation roadmap](docs/implementation-roadmap.md)
 - [Frontend design system](docs/design/DESIGN_SYSTEM.md)
 

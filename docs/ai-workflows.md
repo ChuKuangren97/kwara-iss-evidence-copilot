@@ -1,6 +1,6 @@
 # AI Workflows
 
-**Status: planned.** This document specifies the intended orchestration architecture, specialised workflows, tool contracts and observability rules. No workflow, prompt or tool has been implemented.
+**Status: planned.** This document specifies the intended orchestration architecture, specialised workflows, tool contracts and observability rules. Typed inputs and outputs are defined in [workflow contracts](contracts/README.md). No workflow, prompt or tool has been implemented.
 
 ## 1. Architectural approach
 
@@ -24,7 +24,7 @@ The orchestrator:
 - Manages investigation workflow state and stage dependencies.
 - Selects and invokes tools through the tool registry.
 - Passes structured outputs between workflows as typed references stored in the database.
-- Handles retries with bounded backoff and records every attempt.
+- Handles retries with bounded backoff; every retry is a new attempt.
 - Consolidates findings and flags conflicting results.
 - Enforces human approval gates; it cannot approve or close anything itself.
 - Persists execution history with status, tools, inputs, outputs, errors and timestamps.
@@ -34,26 +34,23 @@ Execution lifecycle:
 
 ```mermaid
 flowchart TD
-  START["Investigation started"] --> INIT["Load persistent investigation and linked evidence"]
-  INIT --> DEP["Resolve stage dependencies"]
-  DEP --> RUN["Run workflow stage with tools"]
-  RUN --> OK{"Output complete and consistent?"}
-  OK -->|"Yes"| STORE["Store typed output with evidence references"]
-  OK -->|"No"| FLAG["Store partial or conflicted output and flag it"]
-  STORE --> GATE{"Human gate required?"}
-  FLAG --> GATE
-  GATE -->|"Yes"| WAIT["Await HumanDecision"]
-  GATE -->|"No"| NEXT{"More stages?"}
-  WAIT -->|"Approved"| NEXT
-  WAIT -->|"Rejected or revise"| RUN
-  NEXT -->|"Yes"| DEP
-  NEXT -->|"No"| DONE["Mark run complete; preserve history"]
-  RUN -->|"Failure"| RETRY{"Retry budget left?"}
-  RETRY -->|"Yes"| RUN
-  RETRY -->|"No"| PAUSE["Mark failed; pause investigation; surface gap"]
+  A["evidence_analysis"] --> G1{"Human finding review"}
+  G1 -->|"Confirmed"| H["historical_intelligence"]
+  G1 -->|"More evidence or investigation"| A
+  G1 -->|"None confirmed"| CR
+  H --> C["corrective_action"]
+  C --> G2{"Human action approval"}
+  G2 -->|"Returned"| C
+  G2 -->|"More evidence or investigation"| A
+  G2 -->|"All rejected"| CR
+  G2 -->|"Approved"| F["Implementation and follow-up"]
+  F --> V["verification"]
+  V --> CR{"Human verification and closure review"}
+  CR -->|"More follow-up"| F
+  CR -->|"Close"| DONE["Closed; history preserved"]
 ```
 
-The orchestrator can resume a paused investigation from the last completed stage. Re-running a stage creates a new `WorkflowExecution` attempt; earlier attempts and outputs remain in history.
+Each box is one `WorkflowExecution` with one or more attempts. A workflow is started by a supervisor, and the backend refuses to start it until the preceding gate is satisfied. Transitions, pause, resume and failure are defined in the [data model](data-model.md#4-lifecycle-states).
 
 ## 3. Tool contract
 
@@ -72,11 +69,11 @@ Planned tool set:
 | Tool | Purpose |
 | --- | --- |
 | `ingest.document` | Store a document and create its `SourceDocument` record |
-| `extract.observations` | Produce `EvidenceItem` records from a document |
+| `extract.observations` | Produce `EvidenceItem` records from a document (ingestion, before analysis) |
 | `evidence.retrieve` | Retrieve relevant evidence items by filters and embedding similarity |
 | `evidence.compare` | Align observations and surface contradictions or gaps |
 | `findings.classify` | Apply the evidence classification model to candidate findings |
-| `cases.retrieve` | Retrieve historical cases by issue, facility, LGA and period |
+| `cases.retrieve` | Retrieve shared historical case summaries by similarity, issue category and period |
 | `cases.compare` | Compare context, factors, interventions and outcomes |
 | `actions.draft` | Produce draft corrective actions from validated findings |
 | `verification.assess` | Compare follow-up evidence with approved criteria |
@@ -89,7 +86,7 @@ Planned tool set:
 | **Responsibilities** | Process supervision records; extract structured observations; identify contradictions, discrepancies and missing/incomplete evidence; classify findings; produce source-linked analysis. |
 | **Inputs** | Investigation ID, objective, facility/LGA, supervision period, linked `SourceDocument` and `EvidenceItem` references. |
 | **Outputs** | `Finding` records with classification, statement, why-it-matters and next step; `EvidenceLink` records with role `supports`, `contradicts`, `missing` or `incomplete`. |
-| **Tools** | `evidence.retrieve`, `extract.observations`, `evidence.compare`, `findings.classify`. |
+| **Tools** | `evidence.retrieve`, `evidence.compare`, `findings.classify`. |
 | **Dependencies** | Source documents ingested; extraction status usable (`indexed` or reviewed). |
 | **Error states** | Extraction failed, insufficient evidence, provider failure, contradictory outputs, incomplete structured output. |
 | **Human review** | Findings are reviewed at the finding gate; an AI hypothesis cannot be promoted to confirmed without a human decision and supporting evidence. |
@@ -99,11 +96,12 @@ Planned tool set:
 
 | Aspect | Specification |
 | --- | --- |
-| **Responsibilities** | Retrieve historical cases across facilities and LGAs; compare contributing factors, context, previous interventions and documented outcomes; assess whether lessons may transfer. |
-| **Inputs** | Investigation findings, facility/LGA context, supervision period, similarity search parameters. |
+| **Responsibilities** | Retrieve de-identified case summaries across facilities and LGAs; compare contributing factors, context, previous interventions and documented outcomes; assess whether lessons may transfer. |
+| **Inputs** | Human-confirmed findings, the current facility/LGA context, supervision period, similarity search parameters. |
 | **Outputs** | `CaseComparison` records with similarity, differences, transferability assessment and confidence note. |
-| **Tools** | `cases.retrieve`, `cases.compare`, `evidence.retrieve`. |
-| **Dependencies** | At least one classified finding; historical case index populated. |
+| **Tools** | `cases.retrieve`, `cases.compare`, `evidence.retrieve` (the current investigation's evidence only). |
+| **Access** | Sees only [shared summaries](data-model.md#historical-case-sharing) of other facilities' cases; never their records, documents or evidence. |
+| **Dependencies** | Finding gate satisfied; historical case index populated. |
 | **Error states** | No similar cases found, historical records incomplete, conflicting outcomes, retrieval failure. |
 | **Human review** | Transferability notes are advisory. A supervisor decides whether a historical lesson is relevant. |
 | **Provenance** | Each comparison cites the historical case and the current finding; historical outcomes are labelled and stored separately from current-case evidence. |
@@ -115,10 +113,10 @@ Planned tool set:
 | Aspect | Specification |
 | --- | --- |
 | **Responsibilities** | Translate validated findings into proposed actions; identify responsible roles; suggest deadlines; define measurable success criteria; specify evidence required for verification; link actions to originating findings. |
-| **Inputs** | Human-validated findings, historical comparisons, facility context. |
+| **Inputs** | Human-confirmed findings, historical comparisons, facility context. |
 | **Outputs** | Draft `CorrectiveAction` records with `proposed_action`, `responsible_role`, `deadline`, `success_criteria`, `required_verification_evidence` and finding link. |
 | **Tools** | `actions.draft`, `evidence.retrieve`. |
-| **Dependencies** | Finding gate satisfied. Drafts are never created from unvalidated AI hypotheses. |
+| **Dependencies** | Finding gate satisfied and historical review completed (finding no similar case counts). Drafts are never created from unconfirmed findings or AI hypotheses. |
 | **Error states** | No validated finding, vague criteria, missing owner or verification requirement, provider failure. |
 | **Human review** | Mandatory approval gate: approve, modify and approve, reject, or return for revision. Decisions are recorded as `HumanDecision`. |
 | **Provenance** | Each proposal links to its finding and supporting evidence; AI-generated drafts are flagged `is_ai_generated = true`. |
@@ -131,16 +129,18 @@ Planned tool set:
 | **Inputs** | Approved `CorrectiveAction`, its success criteria and required evidence, original findings, follow-up `SourceDocument`/`FollowUpEvidence` references. |
 | **Outputs** | `VerificationAssessment` with outcome `resolved`, `partially_resolved`, `unresolved` or `insufficient_evidence`, criterion-by-criterion result and unresolved gaps. |
 | **Tools** | `evidence.retrieve`, `evidence.compare`, `verification.assess`. |
-| **Dependencies** | Approved action and follow-up evidence present. |
+| **Dependencies** | Approved action. Without usable follow-up evidence the outcome is `insufficient_evidence`. |
 | **Error states** | No follow-up evidence, evidence predates the action, conflicting signals, incomplete output. |
-| **Human review** | Assessment is advisory; a supervisor accepts it, requests more evidence, or records final closure. |
+| **Human review** | Assessment is advisory; a supervisor accepts it, requests more follow-up, or records final closure. |
 | **Provenance** | Each criterion result cites follow-up evidence and the approved criteria it tests. |
 
 If follow-up evidence is absent or unusable, the workflow records `insufficient_evidence` rather than inferring success or failure. Reported completion of an action is never treated as verified improvement.
 
 ## 8. Model and provider abstraction
 
-`ai/agent/` defines a provider-neutral interface supporting structured output and embeddings. Concrete adapters target a hosted provider or a deterministic mock. The mock adapter generates schema-valid outputs from stored evidence for reproducible demonstration and tests; it is a planned simulation aid, not an implemented component.
+`ai/agent/` defines a provider-neutral interface supporting structured output and embeddings. Concrete adapters target a hosted provider or a deterministic mock. Implemented in `ai/providers.py`. With `LLM_PROVIDER=mock`, Workflow A's output comes from deterministic rules (`ai/tools/evidence.py`) and Workflow B's from templates (`ai/tools/cases.py`); attempts record provider `mock` with model `rules-v1` or `templates-v1`, and findings and comparisons expose that provider, so mocked output is never presented as model output. A live model receives the same evidence and tool results, and its output passes the same checks: the contract schema, then every referenced evidence item, finding and case must come from that attempt's input or retrieval. A failing output fails the attempt as retryable `invalid_output` and writes no records.
+
+The initial hosted provider is OpenRouter for both the language model and embeddings (`thenlper/gte-base`, 768 dimensions), selected by [configuration](configuration.md). Tests and development use the mock adapter, which needs no network or key.
 
 Prompts are versioned files in `ai/agent/prompts/` with explicit output schemas. Prompt version is recorded with workflow executions so an output can be reproduced or compared during evaluation.
 
@@ -148,9 +148,9 @@ Prompts are versioned files in `ai/agent/prompts/` with explicit output schemas.
 
 Recorded for every workflow execution:
 
-- Workflow name and stage.
+- Workflow name.
 - Execution status and attempt number.
-- Tools invoked and their source records.
+- One `ToolExecution` per tool call, with its source records.
 - Structured input and output references (or links to stored artefacts).
 - Timestamps, errors and retry information.
 - Completion status and human decision reference where applicable.
@@ -161,7 +161,7 @@ Recorded for every workflow execution:
 
 | Situation | Handling |
 | --- | --- |
-| Incomplete output | Store partial output with completion flag false; block downstream stages until completed or a human explicitly overrides with a recorded reason. |
+| Incomplete output | Store partial output on the attempt with `is_complete = false`; block downstream stages until completed or a human explicitly overrides with a recorded reason. |
 | Failed workflow | Mark `failed`, pause the investigation, surface the failing stage and missing evidence; allow bounded retry. |
 | Conflicting results | Keep both results, add a conflict flag and route to human review; never silently pick one. |
 | Missing evidence | Emit classification `missing_evidence` or `incomplete_evidence`; state limitations explicitly. |
