@@ -1,0 +1,58 @@
+{
+  "notice": "SYNTHETIC DEMONSTRATION DATA. Every name is fictional; see docs/synthetic-dataset.md.",
+  "lgas": [
+    {"key": "lga-north", "name": "Demo LGA North"},
+    {"key": "lga-central", "name": "Demo LGA Central"},
+    {"key": "lga-south", "name": "Demo LGA South"}
+  ],
+  "facilities": [
+    {"key": "phc-01", "name": "Demo PHC 01", "lga": "lga-north", "facility_type": "Primary Health Centre"},
+    {"key": "phc-02", "name": "Demo PHC 02", "lga": "lga-north", "facility_type": "Primary Health Centre"},
+    {"key": "phc-03", "name": "Demo PHC 03", "lga": "lga-central", "facility_type": "Primary Health Centre"},
+    {"key": "phc-04", "name": "Demo PHC 04", "lga": "lga-central", "facility_type": "Primary Health Centre"},
+    {"key": "phc-05", "name": "Demo PHC 05", "lga": "lga-south", "facility_type": "Primary Health Centre"}
+  ],
+  "users": [
+    {"key": "supervisor-a", "email": "supervisor.a@demo.invalid", "display_name": "Demo Supervisor A", "role": "supervisor", "scopes": [{"lga": "lga-north"}]},
+    {"key": "supervisor-b", "email": "supervisor.b@demo.invalid", "display_name": "Demo Supervisor B", "role": "supervisor", "scopes": [{"lga": "lga-central"}, {"lga": "lga-south"}]},
+    {"key": "reviewer", "email": "reviewer@demo.invalid", "display_name": "Demo Reviewer", "role": "reviewer", "scopes": [{"facility": "phc-02"}]},
+    {"key": "admin", "email": "admin@demo.invalid", "display_name": "Demo Admin", "role": "administrator", "scopes": []}
+  ],
+  "historical_cases": [
+    {
+      "key": "hc-phc04-water", "facility": "phc-04", "title": "Demo PHC 04 water supply failure, 2026-R1",
+      "documents": ["phc04-2026-r1-report", "phc04-2026-r2-followup"],
+      "summary": {
+        "reference": "HC-2026-0001", "facility_type": "Primary Health Centre", "issue_category": "water_supply",
+        "issue_summary": "Unreliable water supply reported at a primary health centre during a supervision round.",
+        "context": "Single borehole with an electric pump and no backup storage recorded.",
+        "contributing_factors": "Pump failure with no maintenance arrangement in place.",
+        "period": "2026-R1",
+        "intervention": "A maintenance arrangement for the pump was agreed with the facility management committee.",
+        "documented_outcome": "The next round recorded water available on each check, supported by dated maintenance log entries.",
+        "sharing_status": "shared", "deidentified_by": "admin"
+      }
+    },
+    {
+      "key": "hc-phc05-records", "facility": "phc-05", "title": "Demo PHC 05 incomplete registers, 2026-R1",
+      "documents": ["phc05-2026-r1-report"],
+      "summary": {
+        "reference": "HC-2026-0002", "facility_type": "Primary Health Centre", "issue_category": "record_keeping",
+        "issue_summary": "Service registers were incomplete for several months before a supervision round.",
+        "context": "Registers kept on paper by rotating staff, with no handover checklist.",
+        "contributing_factors": "No assigned register owner and no monthly completeness check.",
+        "period": "2026-R1",
+        "intervention": "A named register owner and a monthly completeness check were introduced.",
+        "documented_outcome": null,
+        "sharing_status": "shared", "deidentified_by": "admin"
+      }
+    }
+  ],
+  "investigations": [
+    {
+      "key": "inv-s7", "reference": "INV-2026-S007", "facility": "phc-02", "supervision_period": "2026-R3", "created_by": "supervisor-a",
+      "objective": "Establish whether water supply at Demo PHC 02 is reliably available, given conflicting 2026-R3 records and an earlier action recorded as complete.",
+      "sources": ["phc02-2026-r1-checklist", "phc02-2026-r1-report", "phc02-2026-r2-checklist", "phc02-2026-r2-report", "phc02-2026-r3-checklist", "phc02-2026-r3-report"]
+    }
+  ]
+}

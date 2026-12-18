@@ -1,0 +1,15 @@
+{
+  "notice": "SYNTHETIC DEMONSTRATION DATA. Fictional facilities and records; not Kwara State statistics or government records.",
+  "documents": [
+    {"key": "phc02-2026-r1-checklist", "facility": "phc-02", "supervision_period": "2026-R1", "document_type": "supervision_checklist", "file_name": "phc02_2026-R1_checklist.xlsx", "scenarios": ["S1"], "seeded": true},
+    {"key": "phc02-2026-r1-report", "facility": "phc-02", "supervision_period": "2026-R1", "document_type": "supervision_report", "file_name": "phc02_2026-R1_report.docx", "scenarios": ["S1"], "seeded": true},
+    {"key": "phc02-2026-r2-checklist", "facility": "phc-02", "supervision_period": "2026-R2", "document_type": "supervision_checklist", "file_name": "phc02_2026-R2_checklist.xlsx", "scenarios": ["S1"], "seeded": true},
+    {"key": "phc02-2026-r2-report", "facility": "phc-02", "supervision_period": "2026-R2", "document_type": "supervision_report", "file_name": "phc02_2026-R2_report.docx", "scenarios": ["S1", "S3"], "seeded": true},
+    {"key": "phc02-2026-r3-checklist", "facility": "phc-02", "supervision_period": "2026-R3", "document_type": "supervision_checklist", "file_name": "phc02_2026-R3_checklist.xlsx", "scenarios": ["S1", "S2"], "seeded": true},
+    {"key": "phc02-2026-r3-report", "facility": "phc-02", "supervision_period": "2026-R3", "document_type": "supervision_report", "file_name": "phc02_2026-R3_report.pdf", "scenarios": ["S1", "S2", "S4"], "seeded": true},
+    {"key": "phc04-2026-r1-report", "facility": "phc-04", "supervision_period": "2026-R1", "document_type": "supervision_report", "file_name": "phc04_2026-R1_report.docx", "scenarios": ["S5"], "seeded": true},
+    {"key": "phc04-2026-r2-followup", "facility": "phc-04", "supervision_period": "2026-R2", "document_type": "follow_up_record", "file_name": "phc04_2026-R2_follow-up.pdf", "scenarios": ["S5"], "seeded": true},
+    {"key": "phc05-2026-r1-report", "facility": "phc-05", "supervision_period": "2026-R1", "document_type": "supervision_report", "file_name": "phc05_2026-R1_report.docx", "scenarios": ["S6"], "seeded": true},
+    {"key": "phc02-2026-r3-followup", "facility": "phc-02", "supervision_period": "2026-R3", "document_type": "follow_up_record", "file_name": "phc02_2026-R3_follow-up.pdf", "scenarios": ["S8"], "seeded": false}
+  ]
+}
