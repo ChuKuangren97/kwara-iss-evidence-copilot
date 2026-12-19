@@ -59,6 +59,7 @@ def test_link_sources_moves_to_evidence_collection(api):
     r = api(A, "POST", f"/investigations/{inv['id']}/sources", json={"source_document_ids": [str(doc)], "link_reason": "R3 report"})
     assert r.status_code == 200 and r.json()["status"] == "evidence_collection"
     assert r.json()["source_document_ids"] == [str(doc)]
+    assert [(s["source_document_id"], s["link_reason"]) for s in r.json()["sources"]] == [(str(doc), "R3 report")]
     other = sid("phc04-2026-r1-report")  # another facility's document
     assert api(A, "POST", f"/investigations/{inv['id']}/sources",
                json={"source_document_ids": [str(other)], "link_reason": "x"}).status_code == 404
@@ -147,3 +148,8 @@ def test_timeline_records_every_change(api, db):
     assert items[3]["metadata"] == {"from": "evidence_collection", "to": "paused", "reason": "Wait"}
     assert all(e["actor_id"] == str(A) for e in items)
     assert api(B, "GET", f"/investigations/{inv}/timeline").status_code == 404
+
+
+def test_facilities_carry_their_lga_name(api):
+    rows = api(A, "GET", "/facilities").json()["items"]
+    assert sorted((f["name"], f["lga_name"]) for f in rows) == [("Demo PHC 01", "Demo LGA North"), ("Demo PHC 02", "Demo LGA North")]

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -6,6 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 Period = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}-R[1-9]$")]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+# A gate decision's reason: long enough to say something a later reader can check.
+Rationale = Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=2000)]
 InvestigationStatus = Literal["initiated", "evidence_collection", "analysis", "finding_review", "historical_review",
                               "action_proposal", "action_approval", "action_in_progress", "verification",
                               "closure_review", "paused", "closed", "cancelled"]
@@ -32,9 +34,16 @@ class Me(BaseModel):
 class Facility(BaseModel):
     id: UUID
     lga_id: UUID
+    lga_name: str | None  # null when the caller cannot read the LGA
     name: str
     facility_type: str
     is_synthetic: bool
+
+
+class InvestigationSource(BaseModel):
+    source_document_id: UUID
+    link_reason: str
+    linked_at: datetime
 
 
 class Investigation(BaseModel):
@@ -51,6 +60,7 @@ class Investigation(BaseModel):
     opened_at: datetime
     closed_at: datetime | None
     source_document_ids: list[UUID]
+    sources: list[InvestigationSource]
 
 
 class CreateInvestigation(Request):
@@ -200,6 +210,23 @@ class EvidenceLink(BaseModel):
     expected_evidence: str | None
 
 
+class HumanDecision(BaseModel):
+    id: UUID
+    investigation_id: UUID
+    entity_type: Literal["finding", "corrective_action", "verification_assessment", "execution_attempt"]
+    entity_id: UUID
+    decision: str
+    rationale: str
+    made_by: UUID
+    made_by_name: str | None  # null when the reviewer's name is not readable to the caller
+    decided_at: datetime
+
+
+class DecideFinding(Request):
+    decision: Literal["confirm", "reject", "request_more_evidence"]
+    rationale: Rationale
+
+
 class Finding(BaseModel):
     id: UUID
     investigation_id: UUID
@@ -213,6 +240,7 @@ class Finding(BaseModel):
     provider: str  # "mock" marks deterministic rules, not model output
     model: str
     evidence_links: list[EvidenceLink]
+    decisions: list[HumanDecision]  # oldest first; append-only
 
 
 class CaseComparison(BaseModel):
@@ -229,6 +257,116 @@ class CaseComparison(BaseModel):
     causation_caveat: str
     provider: str
     model: str
+
+
+class ActionUpdate(BaseModel):
+    id: UUID
+    corrective_action_id: UUID
+    progress: int
+    note: str
+    recorded_by: UUID
+    recorded_by_name: str | None
+    recorded_at: datetime
+
+
+class FollowUpEvidence(BaseModel):
+    id: UUID
+    corrective_action_id: UUID
+    source_document_id: UUID
+    evidence_item_ids: list[UUID]
+    summary: str
+    observed_on: date
+    recorded_by: UUID | None
+    recorded_by_name: str | None = None
+    recorded_at: datetime
+    file_name: str | None = None
+    document_type: str | None = None
+
+
+class VerificationAssessment(BaseModel):
+    id: UUID
+    corrective_action_id: UUID
+    attempt_id: UUID | None
+    outcome: str
+    criteria_results: list[dict]
+    unresolved_gaps: list[str]
+    is_ai_generated: bool
+    human_review_status: str
+    created_at: datetime
+    provider: str | None
+    model: str | None
+    decisions: list[HumanDecision]
+
+
+class CorrectiveAction(BaseModel):
+    id: UUID
+    investigation_id: UUID
+    finding_id: UUID
+    attempt_id: UUID | None
+    supersedes_id: UUID | None
+    proposed_action: str
+    responsible_role: str
+    deadline: date
+    success_criteria: list[dict[str, str]]
+    required_verification_evidence: str
+    status: str
+    is_ai_generated: bool
+    rationale: str | None
+    evidence_link_ids: list[UUID]
+    comparison_ids: list[UUID]
+    provider: str | None  # "mock" marks deterministic templates, not model output
+    model: str | None
+    created_at: datetime
+    decisions: list[HumanDecision]
+    updates: list[ActionUpdate]
+    follow_ups: list[FollowUpEvidence]
+    assessments: list[VerificationAssessment]
+
+
+class Criterion(Request):
+    id: Text
+    text: Text
+
+
+class ActionModification(Request):
+    proposed_action: Text
+    responsible_role: Text
+    deadline: date
+    success_criteria: Annotated[list[Criterion], Field(min_length=1)]
+    required_verification_evidence: Text
+
+
+class DecideAction(Request):
+    decision: Literal["approve", "modify_and_approve", "reject", "return_for_revision"]
+    rationale: Rationale
+    modification: ActionModification | None = None
+
+
+class AddActionUpdate(Request):
+    progress: Annotated[int, Field(ge=0, le=100)]
+    note: Text
+
+
+class AddFollowUp(Request):
+    source_document_id: UUID
+    evidence_item_ids: Annotated[list[UUID], Field(min_length=1)]
+    summary: Text
+    observed_on: date
+
+
+class DecideAssessment(Request):
+    decision: Literal["accept", "request_more_follow_up"]
+    rationale: Rationale
+
+
+class ClosureRecord(BaseModel):
+    id: UUID
+    investigation_id: UUID
+    outcome: str
+    rationale: str
+    made_by: UUID
+    made_by_name: str | None
+    decided_at: datetime
 
 
 class StartWorkflow(Request):

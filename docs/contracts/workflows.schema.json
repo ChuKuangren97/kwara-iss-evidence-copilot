@@ -681,6 +681,7 @@
               "deadline",
               "success_criteria",
               "required_verification_evidence",
+              "rationale",
               "evidence_link_ids",
               "informed_by_comparison_ids"
             ],
@@ -712,6 +713,7 @@
                 "type": "string",
                 "minLength": 1
               },
+              "rationale": {"type": "string", "minLength": 1},
               "evidence_link_ids": {
                 "type": "array",
                 "items": {

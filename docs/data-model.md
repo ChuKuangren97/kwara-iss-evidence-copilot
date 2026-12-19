@@ -444,6 +444,20 @@ This section is the single definition of transitions. Values are listed in [work
 
 Each decision appends a `HumanDecision`. Sending an investigation back never changes earlier decisions or records; the next run produces new ones for review.
 
+**Finding review, as implemented** (`POST /findings/{finding_id}/decisions`):
+
+- Decisions are accepted only while the investigation is `finding_review`, and only on findings of the current analysis run (its latest complete attempt). Findings of earlier runs are history.
+- `confirm` and `reject` are the supervisor's. A reviewer in scope may `request_more_evidence`. Every decision needs a rationale of at least 10 characters.
+- `confirmed` and `rejected` are final for that run. `more_evidence_requested` stays unresolved: it may later be confirmed or rejected, and each decision is kept in order. Repeating an open request is a `conflict`.
+- Review ends when no current finding is `pending`. Any open evidence request then returns the investigation to `evidence_collection`, for records to be linked and the analysis run again. A review that confirmed nothing moves it to `closure_review`. Otherwise the investigation stays in `finding_review`, and historical comparison may start on the confirmed findings.
+- `request_further_investigation` is in the vocabulary but not accepted yet; it arrives with the orchestrator.
+
+**Corrective action drafting, as implemented** (`corrective_action` workflow, `GET /investigations/{id}/actions`, `GET /actions/{id}`):
+
+- Needs every current finding decided, at least one confirmed, and a completed historical comparison (finding nothing counts).
+- One draft per confirmed finding in mock mode (`drafts-v1` templates, not an AI model). Each records its rationale, the finding's evidence link ids, the comparison ids used, and the attempt that produced it.
+- Drafts are `proposed` and `is_ai_generated`; the investigation moves to `action_approval`. Nothing approves them: approval decisions are not built yet.
+
 ### Corrective action status
 
 `proposed → awaiting_approval → approved / returned / rejected`, then `approved → in_progress → awaiting_verification → verified / unresolved`.

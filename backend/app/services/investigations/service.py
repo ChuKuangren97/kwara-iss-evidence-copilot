@@ -12,7 +12,10 @@ from app.services.common import cursor_clause, page, require_role
 
 TERMINAL = ("closed", "cancelled")
 SELECT = """select i.*, array(select s.source_document_id from iss.investigation_source s
-                              where s.investigation_id = i.id order by s.linked_at, s.source_document_id) as source_document_ids
+                              where s.investigation_id = i.id order by s.linked_at, s.source_document_id) as source_document_ids,
+                   coalesce((select jsonb_agg(jsonb_build_object('source_document_id', s.source_document_id,
+                                'link_reason', s.link_reason, 'linked_at', s.linked_at) order by s.linked_at, s.source_document_id)
+                             from iss.investigation_source s where s.investigation_id = i.id), '[]') as sources
             from iss.investigation i"""
 # Actions that a supervisor approved, whatever has happened to them since.
 APPROVED_ACTION = "status in ('approved','in_progress','awaiting_verification','verified','unresolved')"
@@ -47,7 +50,7 @@ def create(conn: psycopg.Connection, user: dict, facility_id: UUID, objective: s
     return get(conn, row["id"])
 
 
-def _change(conn: psycopg.Connection, investigation: dict, assignments: str, args: list) -> dict:
+def change(conn: psycopg.Connection, investigation: dict, assignments: str, args: list) -> dict:
     done = conn.execute(f"update iss.investigation set {assignments}, updated_at = now() where id = %s and status = %s",
                         [*args, investigation["id"], investigation["status"]]).rowcount
     if not done:
@@ -65,7 +68,7 @@ def _open(conn: psycopg.Connection, user: dict, investigation_id: UUID) -> dict:
 
 def update(conn: psycopg.Connection, user: dict, investigation_id: UUID, objective: str) -> dict:
     inv = _open(conn, user, investigation_id)
-    return _change(conn, inv, "objective = %s", [objective])
+    return change(conn, inv, "objective = %s", [objective])
 
 
 def link_sources(conn: psycopg.Connection, user: dict, investigation_id: UUID, document_ids: list[UUID], reason: str) -> dict:
@@ -80,7 +83,7 @@ def link_sources(conn: psycopg.Connection, user: dict, investigation_id: UUID, d
         conn.execute("""insert into iss.investigation_source (investigation_id, source_document_id, link_reason, linked_by)
                         values (%s, %s, %s, %s) on conflict do nothing""", [inv["id"], document_id, reason, user["id"]])
     if inv["status"] == "initiated":
-        return _change(conn, inv, "status = 'evidence_collection'", [])
+        return change(conn, inv, "status = 'evidence_collection'", [])
     return get(conn, inv["id"])
 
 
@@ -97,20 +100,20 @@ def pause(conn: psycopg.Connection, user: dict, investigation_id: UUID, reason: 
     if inv["status"] == "paused":
         raise ApiError(409, "invalid_transition", "Investigation is already paused")
     _cancel_active_attempts(conn, inv["id"], f"Investigation paused: {reason}")
-    return _change(conn, inv, "status = 'paused', paused_from_status = status, status_reason = %s", [reason])
+    return change(conn, inv, "status = 'paused', paused_from_status = status, status_reason = %s", [reason])
 
 
 def resume(conn: psycopg.Connection, user: dict, investigation_id: UUID, reason: str) -> dict:
     inv = _open(conn, user, investigation_id)
     if inv["status"] != "paused":
         raise ApiError(409, "invalid_transition", "Only a paused investigation can be resumed")
-    return _change(conn, inv, "status = paused_from_status, paused_from_status = null, status_reason = %s", [reason])
+    return change(conn, inv, "status = paused_from_status, paused_from_status = null, status_reason = %s", [reason])
 
 
 def cancel(conn: psycopg.Connection, user: dict, investigation_id: UUID, reason: str) -> dict:
     inv = _open(conn, user, investigation_id)
     _cancel_active_attempts(conn, inv["id"], f"Investigation cancelled: {reason}")
-    return _change(conn, inv, "status = 'cancelled', paused_from_status = null, status_reason = %s", [reason])
+    return change(conn, inv, "status = 'cancelled', paused_from_status = null, status_reason = %s", [reason])
 
 
 def close(conn: psycopg.Connection, user: dict, investigation_id: UUID, decision: str, outcome: str | None,
@@ -119,22 +122,28 @@ def close(conn: psycopg.Connection, user: dict, investigation_id: UUID, decision
     if inv["status"] != "closure_review":
         raise ApiError(409, "invalid_transition", "Closure is decided only in closure_review")
     if decision == "keep_open":
-        return _change(conn, inv, "status = 'action_in_progress', status_reason = %s", [rationale])
+        return change(conn, inv, "status = 'action_in_progress', status_reason = %s", [rationale])
     if outcome is None:
         raise ApiError(422, "validation_error", "outcome is required to close")
     _check_closure_gate(conn, inv["id"], outcome)
     conn.execute("insert into iss.closure_decision (investigation_id, outcome, rationale, made_by) values (%s, %s, %s, %s)",
                  [inv["id"], outcome, rationale, user["id"]])
-    return _change(conn, inv, "status = 'closed', closed_at = now(), status_reason = %s", [rationale])
+    return change(conn, inv, "status = 'closed', closed_at = now(), status_reason = %s", [rationale])
+
+
+def closures(conn: psycopg.Connection, investigation_id: UUID) -> list[dict]:
+    get(conn, investigation_id)
+    return conn.execute("""select c.*, iss.record_author(c.investigation_id, c.made_by) as made_by_name
+                           from iss.closure_decision c where c.investigation_id = %s order by c.decided_at""",
+                        [investigation_id]).fetchall()
 
 
 def _check_closure_gate(conn: psycopg.Connection, investigation_id: UUID, outcome: str) -> None:
     """no_action_required: no approved action. Otherwise each approved action has an accepted assessment;
     resolved also needs every one of those (the latest per action) to be resolved."""
     actions = conn.execute(f"""
-        select a.id, (select v.outcome from iss.verification_assessment v
-                      where v.corrective_action_id = a.id and v.human_review_status = 'accepted'
-                      order by v.created_at desc limit 1) as accepted_outcome
+        select a.id, (select case when v.human_review_status = 'accepted' then v.outcome end from iss.verification_assessment v
+                      where v.corrective_action_id = a.id order by v.created_at desc limit 1) as accepted_outcome
         from iss.corrective_action a where a.investigation_id = %s and a.{APPROVED_ACTION}""", [investigation_id]).fetchall()
     if outcome == "no_action_required":
         if actions:

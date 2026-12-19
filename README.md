@@ -6,7 +6,7 @@ ISS Evidence & Action Copilot helps supervisors investigate reported issues in P
 
 **Core principle:** Evidence drives investigation. Investigation drives action. Follow-up evidence drives verification.
 
-> **Project status:** Phases 1, 2 and 3–4 are implemented: database, row-level security, investigation lifecycle, document ingestion and extraction, embeddings, evidence analysis and historical comparison, tested against a hosted Supabase project. Model output is **mocked** (deterministic rules, templates and a hashing embedder) until an OpenRouter key and model are configured. Orchestration, human review gates, corrective actions and the frontend are **planned, not implemented**.
+> **Project status:** Phases 1, 2 and 3–4 are implemented: database, row-level security, investigation lifecycle, document ingestion and extraction, embeddings, evidence analysis and historical comparison, tested against a hosted Supabase project. Model output is **mocked** (deterministic rules, templates and a hashing embedder) until an OpenRouter key and model are configured. A frontend (Overview, Investigations, New Investigation, Investigation Workbench, Evidence Library and Historical Intelligence) runs against the API. Human finding review is implemented: a supervisor confirms or rejects each finding, or requests more evidence, with a required reason, and historical comparison stays locked until review is complete. Corrective action proposals are drafted from confirmed findings and shown with their evidence, unapproved. Orchestration, action approval and verification are **planned, not implemented**.
 
 ## Why this exists
 
@@ -139,6 +139,34 @@ python -m venv .venv; .venv\Scripts\python -m pip install -e ".[dev]"
 .venv\Scripts\python -m pytest                   # runs against the hosted database, rolled back per test
 .venv\Scripts\python -m uvicorn app.main:app     # API at /api/v1; needs SUPABASE_URL for sign-in
 ```
+
+### Run the application
+
+The frontend (React, Vite, Astryx) needs Node 20 or later. Sign-in uses Supabase Auth. Until the hosted project's publishable key is configured, a local stand-in serves the seeded synthetic users. Choose its password in `DEV_AUTH_PASSWORD` (8+ characters) in `.env` or in the terminal. Use three terminals.
+
+Local sign-in emulator, from `backend/`:
+
+```powershell
+.venv\Scripts\python -m scripts.dev_auth
+```
+
+API, from `backend/`:
+
+```powershell
+$env:SUPABASE_URL='http://127.0.0.1:54321'; .venv\Scripts\python -m uvicorn app.main:app --port 8000
+```
+
+Frontend, from `frontend/` (first `npm install`):
+
+```powershell
+$env:SUPABASE_URL='http://127.0.0.1:54321'; npm run dev
+```
+
+Open <http://localhost:5173> and sign in as `supervisor.a@demo.invalid`, `supervisor.b@demo.invalid`, `reviewer@demo.invalid` or `admin@demo.invalid` with that password.
+
+For real Supabase Auth instead, set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `.env`, give the demo users a password with `$env:DEMO_USER_PASSWORD='…'; .venv\Scripts\python -m scripts.set_demo_passwords`, and start the API and frontend without the `$env:SUPABASE_URL` override. The emulator is for local development only: never point a deployed backend at it.
+
+Frontend checks, from `frontend/`: `npm test`, `npm run typecheck` and `npm run build`.
 
 Further reading:
 

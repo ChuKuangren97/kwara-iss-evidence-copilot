@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     supabase_url: str | None = None                  # JWT verification keys are read from here
     supabase_publishable_key: SecretStr | None = None
     supabase_secret_key: SecretStr | None = None     # bypasses RLS: never used for user-scoped queries
+    dev_auth_password: SecretStr | None = None       # scripts.dev_auth only; never read by the API
     log_level: str = "INFO"
 
     # Model providers: "mock" is deterministic and offline; "openrouter" calls the live API.

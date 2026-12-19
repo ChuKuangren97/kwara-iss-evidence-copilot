@@ -1,6 +1,6 @@
 # Frontend Design System
 
-**Status: architectural guidance.** This document describes the intended frontend design-system direction. No frontend has been built, no package has been installed in this project, and no theme has been tested in an app.
+**Status: in use.** The frontend uses `@astryxdesign/core` 0.7.29 with a local `signal` theme (`frontend/src/themes/signal/`) that extends the neutral theme and generates its palette from the seeds below, in light and dark modes. The serif display face, glass effects and evidence-relationship colours described here are not yet implemented.
 
 ## 1. Direction: Expressive Intelligence Workspace — Signal & Depth
 

@@ -25,5 +25,7 @@ def test_seed_matches_specification(db):
     held_back = [d for d in docs if not d["seeded"]]
     assert [d["scenarios"] for d in held_back] == [["S8"]]
     assert not db.execute("select 1 from iss.source_document where id = %s", [sid(held_back[0]["key"])]).fetchone()
-    inv = db.execute("select status, reference from iss.investigation where id = %s", [S7]).fetchone()
-    assert inv["reference"] == "INV-2026-S007" and inv["status"] in ("evidence_collection", "analysis", "finding_review")
+    # S7 is the shared demo case: its status moves whenever someone runs a workflow, so only its seeded identity is checked.
+    inv = db.execute("select reference, objective from iss.investigation where id = %s", [S7]).fetchone()
+    assert inv["reference"] == "INV-2026-S007" and inv["objective"]
+    assert db.execute("select count(*) from iss.investigation_source where investigation_id = %s", [S7]).fetchone()["count"] > 0

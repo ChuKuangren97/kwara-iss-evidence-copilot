@@ -13,7 +13,8 @@ pool: ConnectionPool | None = None
 
 def open_pool(url: str) -> None:
     global pool
-    pool = ConnectionPool(url, min_size=1, max_size=5, kwargs={"row_factory": dict_row}, open=True)
+    # check: the hosted pooler closes idle connections; test each one before use instead of failing the request with a 500.
+    pool = ConnectionPool(url, min_size=1, max_size=5, kwargs={"row_factory": dict_row}, check=ConnectionPool.check_connection, open=True)
 
 
 def act_as(conn: psycopg.Connection, user_id: UUID) -> None:

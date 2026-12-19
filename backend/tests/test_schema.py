@@ -5,7 +5,7 @@ from tests.conftest import A, PHC, S7, new_attempt, new_investigation, walk
 
 TABLES = {"lga", "facility", "app_user", "user_scope", "source_document", "evidence_item", "investigation",
           "investigation_source", "workflow_execution", "execution_attempt", "tool_execution", "finding", "evidence_link",
-          "historical_case", "historical_case_source", "historical_case_summary", "case_comparison", "corrective_action",
+          "historical_case", "historical_case_source", "historical_case_summary", "case_comparison", "corrective_action", "action_update",
           "follow_up_evidence", "verification_assessment", "human_decision", "closure_decision", "audit_event",
           "schema_migrations"}
 

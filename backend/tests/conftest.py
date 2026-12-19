@@ -94,6 +94,22 @@ def new_investigation(db, facility=PHC[2], lga=LGA_NORTH, by=A):
                          values (%s, %s, 'Test objective', '2026-R3', %s) returning id""", [facility, lga, by]).fetchone()["id"]
 
 
+@pytest.fixture
+def case(db):
+    """A fresh investigation over the records seeded for S7, ready for analysis. Workflow tests use it instead of the
+    shared demo investigation S7, whose state changes whenever someone runs a workflow from the app."""
+    s7 = db.execute("select facility_id, lga_id, objective, supervision_period from iss.investigation where id = %s",
+                    [S7]).fetchone()
+    iid = db.execute("""insert into iss.investigation (facility_id, lga_id, objective, supervision_period, created_by)
+                        values (%s, %s, %s, %s, %s) returning id""",
+                     [s7["facility_id"], s7["lga_id"], s7["objective"], s7["supervision_period"], A]).fetchone()["id"]
+    db.execute("""insert into iss.investigation_source (investigation_id, source_document_id, link_reason, linked_by)
+                  select %s, source_document_id, link_reason, %s from iss.investigation_source where investigation_id = %s""",
+               [iid, A, S7])
+    walk(db, iid, "evidence_collection")
+    return iid
+
+
 def walk(db, investigation_id, to):
     for status in PATH[: PATH.index(to) + 1]:
         db.execute("update iss.investigation set status = %s where id = %s and status <> %s",

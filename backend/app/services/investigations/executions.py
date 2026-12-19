@@ -31,7 +31,7 @@ def _new_attempt(conn, execution_id, number, input, provider, model, prompt_vers
 
 
 def mark_running(conn: psycopg.Connection, attempt_id: UUID) -> None:
-    conn.execute("update iss.execution_attempt set status = 'running', started_at = now() where id = %s and status = 'queued'",
+    conn.execute("update iss.execution_attempt set status = 'running', started_at = clock_timestamp() where id = %s and status = 'queued'",
                  [attempt_id])
 
 
@@ -40,7 +40,7 @@ def finish(conn: psycopg.Connection, attempt_id: UUID, status: str, *, output: d
     if status not in ("completed", "failed", "cancelled"):
         raise ValueError(status)
     done = conn.execute("""update iss.execution_attempt set status = %s, output = %s, is_complete = %s, error_code = %s,
-                             error_message = %s, retryable = %s, finished_at = now()
+                             error_message = %s, retryable = %s, finished_at = clock_timestamp()
                            where id = %s and status in ('queued','running')""",
                         [status, Jsonb(output) if output is not None else None, is_complete, error_code, error_message,
                          retryable, attempt_id]).rowcount

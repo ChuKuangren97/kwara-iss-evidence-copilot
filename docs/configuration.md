@@ -21,6 +21,18 @@ Direct database connections use IPv6 unless the project has the IPv4 add-on. On 
 
 The frontend build receives only the URL and publishable key, as `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Never give any other value a `VITE_` prefix: Vite puts those in the browser bundle.
 
+### Frontend and local sign-in
+
+The frontend reads the repository's `.env`, but its Vite configuration exposes only `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `VITE_*` names to the browser bundle; every other value stays out of it. The browser calls the API at the same origin (`/api/v1`), and Vite forwards that to FastAPI on port 8000 (`API_PROXY_TARGET` overrides it).
+
+| Variable | Used by | Secret | Notes |
+| --- | --- | --- | --- |
+| `VITE_API_BASE_URL` | Frontend | No | Default `/api/v1` |
+| `DEV_AUTH_PASSWORD` | `scripts.dev_auth` only | Local only | Password for the local sign-in emulator, 8+ characters. Never read by the API |
+| `DEMO_USER_PASSWORD` | `scripts.set_demo_passwords` only | **Yes** | Read from the terminal environment, not stored; sets the demo users' Supabase Auth password (bcrypt hash only) |
+
+`scripts.dev_auth` serves Supabase Auth's password sign-in and signing-key endpoints on `127.0.0.1:54321` for the seeded synthetic users, with keys generated in memory. With `SUPABASE_URL` pointed at it, the backend's token checks are unchanged. It is a development tool and must never be a deployed backend's `SUPABASE_URL`.
+
 ## 2. Document storage
 
 | Variable | Default | Notes |

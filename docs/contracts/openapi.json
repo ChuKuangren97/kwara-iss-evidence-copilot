@@ -1223,6 +1223,113 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "listClosureDecisions",
+        "tags": [
+          "investigations"
+        ],
+        "x-roles": [
+          "supervisor",
+          "reviewer",
+          "administrator"
+        ],
+        "parameters": [
+          {
+            "name": "investigation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items",
+                    "next_cursor"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ClosureRecord"
+                      }
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing or outside the caller's scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/documents": {
@@ -2127,7 +2234,7 @@
           "supervisor",
           "reviewer"
         ],
-        "description": "confirm and reject are supervisor only. Reviewers may request evidence or investigation.",
+        "description": "Records a human decision on a finding of the investigation's current analysis run, while the investigation is in finding_review. confirm and reject are supervisor only; reviewers may request more evidence. confirmed and rejected are final for that run; more_evidence_requested stays unresolved and may later be confirmed or rejected. Each call appends a HumanDecision (audited) and never changes an earlier one. When no current finding is pending, review ends: any evidence request returns the investigation to evidence_collection, a review that confirmed nothing moves it to closure_review, otherwise historical comparison may start. An ai_hypothesis needs a supports link to be confirmed and becomes confirmed_finding. request_further_investigation is part of the shared vocabulary but not accepted yet.",
         "parameters": [
           {
             "name": "finding_id",
@@ -2152,11 +2259,18 @@
                 ],
                 "properties": {
                   "decision": {
-                    "$ref": "./workflows.schema.json#/$defs/FindingDecision"
+                    "type": "string",
+                    "enum": [
+                      "confirm",
+                      "reject",
+                      "request_more_evidence"
+                    ]
                   },
                   "rationale": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 10,
+                    "maxLength": 2000,
+                    "description": "Why; at least 10 characters after trimming"
                   }
                 }
               }
@@ -2698,7 +2812,7 @@
           "supervisor",
           "reviewer"
         ],
-        "description": "approve, modify_and_approve and reject are supervisor only. modification is required for modify_and_approve.",
+        "description": "approve, modify_and_approve and reject are supervisor only. modification is required for modify_and_approve. request_more_evidence and request_further_investigation are not accepted yet. Rationale is at least 10 characters.",
         "parameters": [
           {
             "name": "action_id",
@@ -3068,7 +3182,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Planned; not implemented. The same records are embedded in CorrectiveAction."
       }
     },
     "/investigations/{investigation_id}/assessments": {
@@ -3177,7 +3292,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Planned; not implemented. The same records are embedded in CorrectiveAction."
       }
     },
     "/assessments/{assessment_id}/decisions": {
@@ -3299,7 +3415,7 @@
         "x-roles": [
           "supervisor"
         ],
-        "description": "evidence_analysis and historical_intelligence run now, synchronously; corrective_action and verification return 409 until Phase 5.",
+        "description": "All four workflows run synchronously. Each has stage prerequisites; drafts are never approved and assessments never close a case.",
         "parameters": [
           {
             "name": "investigation_id",
@@ -3933,6 +4049,118 @@
         },
         "description": "The stored file, streamed by the backend after a scope check, using the caller's own token for Storage."
       }
+    },
+    "/actions/{action_id}/updates": {
+      "post": {
+        "operationId": "addActionUpdate",
+        "tags": [
+          "actions"
+        ],
+        "x-roles": [
+          "supervisor",
+          "reviewer"
+        ],
+        "parameters": [
+          {
+            "name": "action_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "progress",
+                  "note"
+                ],
+                "properties": {
+                  "progress": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectiveAction"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Missing or outside the caller's scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Invalid transition, unsatisfied gate or conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Progress note on an approved action while the investigation is action_in_progress."
+      }
     }
   },
   "components": {
@@ -4028,6 +4256,7 @@
         "required": [
           "id",
           "lga_id",
+          "lga_name",
           "name",
           "facility_type",
           "is_synthetic"
@@ -4051,6 +4280,17 @@
           },
           "is_synthetic": {
             "type": "boolean"
+          },
+          "lga_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the caller cannot read the LGA"
           }
         }
       },
@@ -4070,7 +4310,8 @@
           "created_by",
           "opened_at",
           "closed_at",
-          "source_document_ids"
+          "source_document_ids",
+          "sources"
         ],
         "properties": {
           "id": {
@@ -4145,6 +4386,33 @@
             "items": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "description": "Each linked record with the reason it was included.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source_document_id",
+                "link_reason",
+                "linked_at"
+              ],
+              "properties": {
+                "source_document_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "link_reason": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "linked_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
             }
           }
         }
@@ -4371,7 +4639,8 @@
           "human_review_status",
           "evidence_links",
           "provider",
-          "model"
+          "model",
+          "decisions"
         ],
         "properties": {
           "id": {
@@ -4420,6 +4689,13 @@
           },
           "model": {
             "type": "string"
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HumanDecision"
+            },
+            "description": "Human decisions on this finding, oldest first; append-only"
           }
         }
       },
@@ -4509,7 +4785,17 @@
           "success_criteria",
           "required_verification_evidence",
           "status",
-          "is_ai_generated"
+          "is_ai_generated",
+          "rationale",
+          "evidence_link_ids",
+          "comparison_ids",
+          "provider",
+          "model",
+          "created_at",
+          "decisions",
+          "updates",
+          "follow_ups",
+          "assessments"
         ],
         "properties": {
           "id": {
@@ -4574,6 +4860,78 @@
           },
           "is_ai_generated": {
             "type": "boolean"
+          },
+          "rationale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence_link_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "comparison_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HumanDecision"
+            }
+          },
+          "updates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActionUpdate"
+            }
+          },
+          "follow_ups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FollowUpEvidence"
+            }
+          },
+          "assessments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VerificationAssessment"
+            }
           }
         }
       },
@@ -4587,7 +4945,11 @@
           "evidence_item_ids",
           "summary",
           "observed_on",
-          "recorded_at"
+          "recorded_at",
+          "recorded_by",
+          "recorded_by_name",
+          "file_name",
+          "document_type"
         ],
         "properties": {
           "id": {
@@ -4620,6 +4982,46 @@
           "recorded_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "recorded_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recorded_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "document_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -4634,7 +5036,11 @@
           "criteria_results",
           "unresolved_gaps",
           "is_ai_generated",
-          "human_review_status"
+          "human_review_status",
+          "created_at",
+          "provider",
+          "model",
+          "decisions"
         ],
         "properties": {
           "id": {
@@ -4671,6 +5077,36 @@
           },
           "human_review_status": {
             "$ref": "./workflows.schema.json#/$defs/AssessmentReviewStatus"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HumanDecision"
+            }
           }
         }
       },
@@ -4925,7 +5361,8 @@
           "decision",
           "rationale",
           "made_by",
-          "decided_at"
+          "decided_at",
+          "made_by_name"
         ],
         "properties": {
           "id": {
@@ -4964,6 +5401,13 @@
           "decided_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "made_by_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Display name of the decision maker; null when not readable to the caller"
           }
         }
       },
@@ -5187,6 +5631,102 @@
               "format": "uuid"
             },
             "minItems": 1
+          }
+        }
+      },
+      "ActionUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "corrective_action_id",
+          "progress",
+          "note",
+          "recorded_by",
+          "recorded_by_name",
+          "recorded_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "corrective_action_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "progress": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "note": {
+            "type": "string"
+          },
+          "recorded_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "recorded_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ClosureRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "investigation_id",
+          "outcome",
+          "rationale",
+          "made_by",
+          "made_by_name",
+          "decided_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "investigation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "made_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "made_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }

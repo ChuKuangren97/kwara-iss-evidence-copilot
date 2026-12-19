@@ -4,14 +4,15 @@ from uuid import UUID
 from fastapi import APIRouter, File, Form, Response, UploadFile
 
 from app.api.v1.deps import Conn, Limit, Token, User
-from app.schemas.common import (AuditEvent, CaseComparison, Closure, CreateInvestigation, EvidenceItem, EvidenceReview,
-                                Facility, Finding, HistoricalCaseOriginal, HistoricalCaseSummary, Investigation,
+from app.schemas.common import (AddActionUpdate, AddFollowUp, ClosureRecord, DecideAction, DecideAssessment, FollowUpEvidence,
+                                AuditEvent, CaseComparison, Closure, CorrectiveAction, CreateInvestigation, DecideFinding, EvidenceItem, EvidenceReview,
+                                Facility, Finding, HistoricalCaseOriginal, HumanDecision, HistoricalCaseSummary, Investigation,
                                 InvestigationStatus, LinkSources, Me, Page, Period, Reason, SourceDocument, StartWorkflow,
                                 UpdateInvestigation, WorkflowExecution)
 from app.services.documents import service as documents
 from app.services.facilities import service as facilities
 from app.services.history import service as history
-from app.services.investigations import executions
+from app.services.investigations import actions, executions
 from app.services.investigations import service as investigations
 from app.services.investigations import workflows
 
@@ -173,6 +174,11 @@ def list_findings(investigation_id: UUID, conn: Conn, user: User):
     return {"items": workflows.list_findings(conn, investigation_id), "next_cursor": None}
 
 
+@router.post("/findings/{finding_id}/decisions", response_model=HumanDecision, status_code=201, tags=["findings"])
+def decide_finding(finding_id: UUID, body: DecideFinding, conn: Conn, user: User):
+    return workflows.decide_finding(conn, user, finding_id, body.decision, body.rationale)
+
+
 @router.get("/findings/{finding_id}", response_model=Finding, tags=["findings"])
 def get_finding(finding_id: UUID, conn: Conn, user: User):
     return workflows.get_finding(conn, finding_id)
@@ -181,3 +187,40 @@ def get_finding(finding_id: UUID, conn: Conn, user: User):
 @router.get(I + "/comparisons", response_model=Page[CaseComparison], tags=["history"])
 def list_comparisons(investigation_id: UUID, conn: Conn, user: User):
     return {"items": workflows.list_comparisons(conn, investigation_id), "next_cursor": None}
+
+
+@router.get(I + "/actions", response_model=Page[CorrectiveAction], tags=["actions"])
+def list_actions(investigation_id: UUID, conn: Conn, user: User):
+    return {"items": actions.list_actions(conn, investigation_id), "next_cursor": None}
+
+
+@router.get("/actions/{action_id}", response_model=CorrectiveAction, tags=["actions"])
+def get_action(action_id: UUID, conn: Conn, user: User):
+    return actions.get_action(conn, action_id)
+
+
+@router.post("/actions/{action_id}/decisions", response_model=HumanDecision, status_code=201, tags=["actions"])
+def decide_action(action_id: UUID, body: DecideAction, conn: Conn, user: User):
+    modification = body.modification.model_dump() if body.modification else None
+    return actions.decide(conn, user, action_id, body.decision, body.rationale, modification)
+
+
+@router.post("/actions/{action_id}/updates", response_model=CorrectiveAction, status_code=201, tags=["actions"])
+def add_action_update(action_id: UUID, body: AddActionUpdate, conn: Conn, user: User):
+    return actions.add_update(conn, user, action_id, body.progress, body.note)
+
+
+@router.post("/actions/{action_id}/follow-up", response_model=FollowUpEvidence, status_code=201, tags=["verification"])
+def add_follow_up(action_id: UUID, body: AddFollowUp, conn: Conn, user: User):
+    return actions.add_follow_up(conn, user, action_id, body.source_document_id, body.evidence_item_ids, body.summary,
+                                 body.observed_on)
+
+
+@router.post("/assessments/{assessment_id}/decisions", response_model=HumanDecision, status_code=201, tags=["verification"])
+def decide_assessment(assessment_id: UUID, body: DecideAssessment, conn: Conn, user: User):
+    return actions.decide_assessment(conn, user, assessment_id, body.decision, body.rationale)
+
+
+@router.get(I + "/closure", response_model=Page[ClosureRecord], tags=["investigations"])
+def list_closures(investigation_id: UUID, conn: Conn, user: User):
+    return {"items": investigations.closures(conn, investigation_id), "next_cursor": None}

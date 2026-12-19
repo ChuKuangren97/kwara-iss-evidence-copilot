@@ -6,6 +6,7 @@ from app.api.v1.routes import router
 from app.core import db, errors
 from app.core.config import settings
 from app.core.logging import setup_logging
+from app.services.investigations.workflows import RUNNABLE
 
 
 @asynccontextmanager
@@ -26,4 +27,4 @@ app.include_router(router)
 def health():
     with db.pool.connection() as conn:
         conn.execute("select 1")
-    return {"status": "ok", "database": "ok"}
+    return {"status": "ok", "database": "ok", "workflows": list(RUNNABLE)}  # the workflows this build can run

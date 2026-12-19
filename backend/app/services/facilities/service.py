@@ -18,5 +18,7 @@ def me(conn: psycopg.Connection, user_id: UUID) -> dict:
 
 def list_facilities(conn: psycopg.Connection, cursor: str | None, limit: int) -> dict:
     where, args = cursor_clause(cursor)
-    rows = conn.execute(f"select * from iss.facility where true{where} order by id limit %s", [*args, limit + 1]).fetchall()
+    where = where.replace(" id >", " f.id >")
+    rows = conn.execute(f"""select f.*, l.name as lga_name from iss.facility f left join iss.lga l on l.id = f.lga_id
+                            where true{where} order by f.id limit %s""", [*args, limit + 1]).fetchall()
     return page(rows, limit)
