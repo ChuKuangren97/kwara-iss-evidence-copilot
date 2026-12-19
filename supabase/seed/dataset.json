@@ -18,6 +18,8 @@
     {"key": "reviewer", "email": "reviewer@demo.invalid", "display_name": "Demo Reviewer", "role": "reviewer", "scopes": [{"facility": "phc-02"}]},
     {"key": "admin", "email": "admin@demo.invalid", "display_name": "Demo Admin", "role": "administrator", "scopes": []}
   ],
+  "public_demo_user": {"key": "public-demo", "email": "public-demo@demo.invalid", "display_name": "Public demo (read-only)",
+    "role": "reviewer", "scopes": [{"lga": "lga-north"}, {"lga": "lga-central"}, {"lga": "lga-south"}]},
   "historical_cases": [
     {
       "key": "hc-phc04-water", "facility": "phc-04", "title": "Demo PHC 04 water supply failure, 2026-R1",

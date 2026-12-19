@@ -15,7 +15,7 @@ export function useApi<T>(load: (signal: AbortSignal) => Promise<T>, deps: unkno
     const controller = new AbortController();
     setState(s => ({...s, isLoading: true, error: undefined}));
     load(controller.signal).then(
-      data => setState({data, isLoading: false}),
+      data => { if (!controller.signal.aborted) setState({data, isLoading: false}); }, // a cancelled load that settles late must not overwrite
       error => { if (!controller.signal.aborted) setState({error, isLoading: false}); },
     );
     return () => controller.abort();

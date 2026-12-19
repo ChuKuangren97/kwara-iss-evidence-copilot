@@ -4,7 +4,7 @@ from uuid import UUID
 import jwt
 from fastapi import Header
 
-from app.core.config import settings
+from app.core.config import PUBLIC_DEMO_USER, settings
 from app.core.errors import ApiError
 
 
@@ -20,6 +20,8 @@ def jwks() -> jwt.PyJWKClient:
 def current_user_id(authorization: str | None = Header(default=None)) -> UUID:
     """Verify a Supabase Auth access token and return its subject. Only `sub` is used: the database role and
     scope come from iss.app_user and iss.user_scope, never from token claims."""
+    if authorization is None and settings.public_demo:
+        return PUBLIC_DEMO_USER
     if not authorization or not authorization.lower().startswith("bearer "):
         raise ApiError(401, "unauthenticated", "Missing bearer token")
     token = authorization[7:]

@@ -33,7 +33,7 @@ describe('App', () => {
 
   it('asks for sign-in and explains missing configuration', async () => {
     await renderApp('/', {SUPABASE_URL: ''});
-    expect(screen.getByRole('heading', {name: 'Sign in'})).toBeTruthy();
+    expect(await screen.findByRole('heading', {name: 'Sign in'})).toBeTruthy();
     expect(screen.getByText('Sign-in is not configured')).toBeTruthy();
   });
 
@@ -49,19 +49,19 @@ describe('App', () => {
       return apiFetch(input as string, init);
     });
     await renderApp('/', {SUPABASE_URL: 'http://127.0.0.1:54321'});
-    expect(screen.getByText('Local development sign-in')).toBeTruthy();
+    expect(await screen.findByText('Local development sign-in')).toBeTruthy();
     await userEvent.type(screen.getByRole('textbox', {name: /Email/}), 'supervisor.a@demo.invalid');
     await userEvent.type(screen.getByLabelText(/Password/), 'a-password');
     await userEvent.click(screen.getByRole('button', {name: 'Sign in'}));
     expect(await screen.findByText('Supervision intelligence, in motion.')).toBeTruthy();
-    expect(calls[0].body).toEqual({email: 'supervisor.a@demo.invalid', password: 'a-password'});
-    expect(calls.find(c => c.url === '/api/v1/me')!.headers.Authorization).toBe('Bearer jwt');
+    expect(calls.find(c => c.url.includes('/auth/v1/token'))!.body).toEqual({email: 'supervisor.a@demo.invalid', password: 'a-password'});
+    expect(calls.filter(c => c.url === '/api/v1/me').at(-1)!.headers.Authorization).toBe('Bearer jwt'); // the first is the public-demo check
   });
 
   it('shows the sign-in error from Supabase Auth', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({error: 'invalid_grant', error_description: 'Invalid login credentials'}), {status: 400})));
     await renderApp('/', {SUPABASE_URL: 'http://127.0.0.1:54321'});
-    await userEvent.type(screen.getByRole('textbox', {name: /Email/}), 'x@demo.invalid');
+    await userEvent.type(await screen.findByRole('textbox', {name: /Email/}), 'x@demo.invalid');
     await userEvent.type(screen.getByLabelText(/Password/), 'wrong');
     await userEvent.click(screen.getByRole('button', {name: 'Sign in'}));
     expect(await screen.findByText('Invalid login credentials')).toBeTruthy();
@@ -80,6 +80,16 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('link', {name: /^Investigations/}));
     expect(await screen.findByRole('heading', {name: 'AI investigations', level: 1})).toBeTruthy();
     expect(screen.getByRole('navigation', {name: 'Breadcrumb'}).textContent).toBe('Investigations');
+  });
+
+  it('opens read-only without sign-in when the backend runs the public demo', async () => {
+    const calls = stubApi({...SHELL, 'GET /me': {...ME, display_name: 'Public demo (read-only)', role: 'viewer'}});
+    await renderApp('/investigations', {SUPABASE_URL: 'http://127.0.0.1:54321'});
+    expect(await screen.findByText('Public judging demo: read-only')).toBeTruthy();
+    expect(await screen.findByRole('heading', {name: 'AI investigations', level: 1})).toBeTruthy();
+    expect(screen.queryByRole('heading', {name: 'Sign in'})).toBeNull();
+    expect(screen.queryByRole('link', {name: 'Start investigation'})).toBeNull();
+    expect(calls.every(c => !c.headers.Authorization)).toBe(true);
   });
 
   it('returns to sign-in when the backend rejects the token', async () => {

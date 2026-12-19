@@ -10,7 +10,7 @@ import {InvestigationList} from '../features/investigations/InvestigationList';
 import {NewInvestigation} from '../features/investigations/NewInvestigation';
 import {Workbench} from '../features/investigations/Workbench';
 import {SignIn} from '../features/auth/SignIn';
-import {setUnauthorizedHandler} from '../services/api/client';
+import {API_BASE, setUnauthorizedHandler} from '../services/api/client';
 import {getSession, signOut} from '../services/supabase/auth';
 import {CorrectiveActions} from '../features/actions/CorrectiveActions';
 import {InvestigationReport} from '../features/report/InvestigationReport';
@@ -22,7 +22,14 @@ export function App() {
   const [isSignedIn, setSignedIn] = useState(() => getSession() !== null);
   const [mode, setMode] = useState<Mode>(() => (localStorage.getItem('iss.mode') as Mode) ?? 'system');
 
+  const [isPublic, setPublic] = useState<boolean | null>(null);
+
   useEffect(() => setUnauthorizedHandler(() => setSignedIn(false)), []);
+  // A backend in public demo mode answers /me without a token, as a read-only viewer: open the app instead of sign-in.
+  useEffect(() => {
+    if (isSignedIn) return;
+    fetch(`${API_BASE}/me`).then(r => (r.ok ? r.json() : null)).then(me => setPublic(me?.role === 'viewer'), () => setPublic(false));
+  }, [isSignedIn]);
   useEffect(() => localStorage.setItem('iss.mode', mode), [mode]);
   // "system" is resolved here: the app's own colours switch on data-theme, while Astryx's light-dark() tokens follow the
   // colour scheme. Left unresolved, a dark OS gave light pages with near-white headings and figures.
@@ -32,10 +39,11 @@ export function App() {
   return (
     <Theme theme={themes[defaultThemeSlug]} mode={resolved}>
       <LinkProvider component={RouterLink}>
-        {!isSignedIn ? (
-          <SignIn onSignedIn={() => setSignedIn(true)} />
+        {!isSignedIn && !isPublic ? (
+          isPublic === null ? null : <SignIn onSignedIn={() => setSignedIn(true)} />
         ) : (
           <Routes>
+            {!isSignedIn && <Route path="sign-in" element={<SignIn onSignedIn={() => { setSignedIn(true); navigate('/'); }} />} />}
             <Route element={<AppFrame mode={mode} onModeChange={setMode} onSignOut={() => { signOut(); setSignedIn(false); navigate('/'); }} />}>
               <Route index element={<Overview />} />
               <Route path="investigations" element={<InvestigationList />} />

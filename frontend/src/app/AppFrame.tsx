@@ -116,7 +116,11 @@ export function AppFrame({mode, onModeChange, onSignOut}: {mode: Mode; onModeCha
   } else if (!value) {
     content = <VStack align="center" padding={8}><Spinner label="Loading your workspace…" /></VStack>;
   } else {
-    content = <SessionContext.Provider value={value}><Outlet /></SessionContext.Provider>;
+    content = <SessionContext.Provider value={value}>
+      {value.me.role === 'viewer' && <Banner status="info" title="Public judging demo: read-only"
+        description="You are viewing synthetic demonstration data without signing in. Actions that change records are turned off." />}
+      <Outlet />
+    </SessionContext.Provider>;
   }
 
   return (
@@ -179,10 +183,10 @@ export function AppFrame({mode, onModeChange, onSignOut}: {mode: Mode; onModeCha
                 </button>
                 {isProfileOpen && (
                   <div className="popover">
-                    <p>Signed in as {value.me.display_name} · {humanize(value.me.role)}</p>
+                    <p>{value.me.role === 'viewer' ? 'Not signed in · read-only public demo' : `Signed in as ${value.me.display_name} · ${humanize(value.me.role)}`}</p>
                     <Selector label="Colour mode" size="sm" value={mode} onChange={v => onModeChange((v ?? 'system') as Mode)}
                       options={[{value: 'system', label: 'Match system'}, {value: 'light', label: 'Light'}, {value: 'dark', label: 'Dark'}]} />
-                    <Button label="Sign out" size="sm" onClick={onSignOut} />
+                    {value.me.role === 'viewer' ? <Button label="Sign in" size="sm" href="/sign-in" /> : <Button label="Sign out" size="sm" onClick={onSignOut} />}
                   </div>
                 )}
               </div>

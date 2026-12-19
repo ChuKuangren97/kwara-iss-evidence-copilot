@@ -37,7 +37,7 @@ def seed(conn: psycopg.Connection) -> None:
         x("""insert into iss.facility (id, lga_id, name, facility_type) values (%s, %s, %s, %s)
              on conflict (id) do update set name = excluded.name, facility_type = excluded.facility_type""",
           [sid(f["key"]), sid(f["lga"]), f["name"], f["facility_type"]])
-    for u in data["users"]:
+    for u in data["users"] + [data["public_demo_user"]]:  # the public demo identity gets no password script
         # Demo identities get no password here; sign-in is set up separately so no credential lives in the repo.
         x("""insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data,
                email_confirmed_at, created_at, updated_at, confirmation_token, recovery_token, email_change_token_new, email_change)

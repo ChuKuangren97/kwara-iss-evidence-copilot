@@ -8,6 +8,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 from app.core.auth import current_user_id
+from app.core.config import PUBLIC_DEMO_USER
 
 pool: ConnectionPool | None = None
 
@@ -21,6 +22,8 @@ def open_pool(url: str) -> None:
 def act_as(conn: psycopg.Connection, user_id: UUID) -> None:
     """Run the rest of this transaction as `authenticated` with the caller's claims, so RLS applies."""
     # auth.uid() reads request.jwt.claim.sub before request.jwt.claims, so both are set, to the same id, transaction-locally.
+    if user_id == PUBLIC_DEMO_USER:  # the database itself refuses any write by the public demo identity
+        conn.execute("set transaction read only")
     sub = str(user_id)
     claims = json.dumps({"sub": sub, "role": "authenticated"})
     conn.execute("select set_config('request.jwt.claims', %s, true), set_config('request.jwt.claim.sub', %s, true), "

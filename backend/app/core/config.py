@@ -1,9 +1,13 @@
 import pathlib
+import uuid
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ENV_FILE = pathlib.Path(__file__).resolve().parents[3] / ".env"
+
+
+PUBLIC_DEMO_USER = uuid.UUID("256b144b-4807-5825-a125-a2692662f98a")  # scripts.seed.sid("public-demo")
 
 
 class Settings(BaseSettings):
@@ -30,6 +34,9 @@ class Settings(BaseSettings):
     # Document storage: "supabase" uses Storage with the caller's own token; "local" is for development and tests.
     storage_backend: str = "local"
     storage_bucket: str = "source-documents"
+
+    # Hackathon judging: requests with no Authorization header act as PUBLIC_DEMO_USER, read-only. Off by default.
+    public_demo: bool = False
 
     def require(self, *names: str) -> str:
         """Return the first named value, failing with the names (never the values) of any that are missing."""

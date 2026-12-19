@@ -34,7 +34,7 @@ class SupabaseStorage:
 
     def _headers(self, token: str | None) -> dict:
         if not token:
-            raise ApiError(401, "unauthenticated", "Storage needs the caller's token")
+            raise ApiError(403, "forbidden", "Original files can be downloaded only by a signed-in account")
         return {"apikey": self.key, "Authorization": f"Bearer {token}"}
 
     def _check(self, r: httpx.Response) -> httpx.Response:
