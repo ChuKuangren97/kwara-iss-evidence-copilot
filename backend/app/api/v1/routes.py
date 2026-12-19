@@ -1,9 +1,10 @@
 """API v1. Request and response shapes follow docs/contracts/openapi.json."""
 from uuid import UUID
 
-from fastapi import APIRouter, File, Form, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
 
-from app.api.v1.deps import Conn, Limit, Token, User
+from app.api.v1.deps import Conn, Limit, Token, Tx, User
+from app.core.auth import current_user_id
 from app.schemas.common import (AddActionUpdate, AddFollowUp, ClosureRecord, DecideAction, DecideAssessment, FollowUpEvidence,
                                 AuditEvent, CaseComparison, Closure, CorrectiveAction, CreateInvestigation, DecideFinding, EvidenceItem, EvidenceReview,
                                 Facility, Finding, HistoricalCaseOriginal, HumanDecision, HistoricalCaseSummary, Investigation,
@@ -11,6 +12,7 @@ from app.schemas.common import (AddActionUpdate, AddFollowUp, ClosureRecord, Dec
                                 UpdateInvestigation, WorkflowExecution)
 from app.services.documents import service as documents
 from app.services.facilities import service as facilities
+from app.services.facilities.service import me
 from app.services.history import service as history
 from app.services.investigations import actions, executions
 from app.services.investigations import service as investigations
@@ -159,14 +161,18 @@ def review_evidence(evidence_id: UUID, body: EvidenceReview, conn: Conn, user: U
 
 
 @router.post(I + "/executions", response_model=WorkflowExecution, status_code=202, tags=["workflows"])
-def start_workflow(investigation_id: UUID, body: StartWorkflow, conn: Conn, user: User):
+def start_workflow(investigation_id: UUID, body: StartWorkflow, tx: Tx, user_id: UUID = Depends(current_user_id)):
     # shortcut: runs synchronously in the request; Phase 5's orchestrator moves runs to the background.
-    return workflows.start(conn, user, investigation_id, body.workflow_name)
+    llm = workflows.ask_model(tx, user_id, workflow=body.workflow_name, investigation_id=investigation_id)
+    with tx() as conn:
+        return workflows.start(conn, me(conn, user_id), investigation_id, body.workflow_name, llm=llm)
 
 
 @router.post("/executions/{execution_id}/retry", response_model=WorkflowExecution, status_code=202, tags=["workflows"])
-def retry_execution(execution_id: UUID, body: Reason, conn: Conn, user: User):
-    return workflows.retry(conn, user, execution_id)
+def retry_execution(execution_id: UUID, body: Reason, tx: Tx, user_id: UUID = Depends(current_user_id)):
+    llm = workflows.ask_model(tx, user_id, execution_id=execution_id)
+    with tx() as conn:
+        return workflows.retry(conn, me(conn, user_id), execution_id, llm=llm)
 
 
 @router.get(I + "/findings", response_model=Page[Finding], tags=["findings"])

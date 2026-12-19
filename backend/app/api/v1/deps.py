@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import Annotated
 from uuid import UUID
 
@@ -5,7 +6,7 @@ import psycopg
 from fastapi import Depends, Header, Query
 
 from app.core.auth import current_user_id
-from app.core.db import get_conn
+from app.core.db import get_conn, get_tx
 from app.services.facilities.service import me
 
 # scope="function": the transaction commits when the endpoint returns, before the response is sent.
@@ -17,6 +18,7 @@ def current_user(conn: Conn, user_id: UUID = Depends(current_user_id)) -> dict:
 
 
 User = Annotated[dict, Depends(current_user)]
+Tx = Annotated[Callable, Depends(get_tx)]
 Limit = Annotated[int, Query(ge=1, le=100)]
 
 

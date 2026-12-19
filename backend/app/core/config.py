@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     # Model providers: "mock" is deterministic and offline; "openrouter" calls the live API.
     llm_provider: str = "mock"
     llm_model: str | None = None
+    llm_reasoning_effort: str | None = None  # e.g. "low", for models that reason before answering
     embedding_provider: str = "mock"
     embedding_model: str = "thenlper/gte-base"
     embedding_dimensions: int = 768

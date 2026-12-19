@@ -28,6 +28,29 @@ def definition(name: str) -> dict:
     return {**_schema()["$defs"][name], "$defs": _schema()["$defs"]}
 
 
+# Keywords strict structured output may reject. validate() still enforces every one of them on the reply.
+_NOT_STRICT = {"allOf", "if", "then", "else", "format", "minLength", "minItems"}
+
+
+def strict_definition(name: str) -> dict:
+    """definition() for strict providers: only the definitions it references, without the keywords above."""
+    defs, used = _schema()["$defs"], {}
+
+    def clean(node):
+        if isinstance(node, list):
+            return [clean(x) for x in node]
+        if not isinstance(node, dict):
+            return node
+        ref = node.get("$ref", "").rsplit("/", 1)[-1]
+        if ref and ref not in used:
+            used[ref] = None
+            used[ref] = clean(defs[ref])
+        return {k: clean(v) for k, v in node.items() if k not in _NOT_STRICT}
+
+    root = clean(defs[name])
+    return {**root, "$defs": used}
+
+
 def validate(name: str, instance: dict) -> None:
     registry = Registry().with_resource("urn:wf", Resource(contents=_schema(), specification=DRAFT202012))
     validator = Draft202012Validator({"$ref": f"urn:wf#/$defs/{name}"}, registry=registry, format_checker=FormatChecker())

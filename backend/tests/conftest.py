@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 
 from app.core.auth import current_user_id
 from app.core.config import settings
-from app.core.db import act_as, get_conn
+from app.core.db import act_as, get_conn, get_tx
 from app.main import app
 from scripts.ingest import ingest
 from scripts.migrate import migrate
@@ -73,7 +73,11 @@ def api(db):
     def user_override(request: Request):
         return uuid.UUID(request.headers["x-test-user"])
 
+    def tx_override(request: Request):
+        return lambda: acting(db, uuid.UUID(request.headers["x-test-user"]))
+
     app.dependency_overrides[get_conn] = conn_override
+    app.dependency_overrides[get_tx] = tx_override
     app.dependency_overrides[current_user_id] = user_override
     yield Api(TestClient(app))
     app.dependency_overrides.clear()

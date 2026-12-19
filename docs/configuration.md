@@ -45,7 +45,8 @@ The frontend reads the repository's `.env`, but its Vite configuration exposes o
 | Variable | Initial value | Secret | Notes |
 | --- | --- | --- | --- |
 | `LLM_PROVIDER` | `mock` (default) | No | `openrouter` for a live model. `mock` runs the deterministic rules and templates, recorded as provider `mock` |
-| `LLM_MODEL` | Not chosen | No | Needed for live analysis (Phases 3–4 onwards); must support structured output |
+| `LLM_MODEL` | No default | No | Needed when `LLM_PROVIDER=openrouter`; must support structured output. Free models end in `:free`. Only evidence analysis uses it |
+| `LLM_REASONING_EFFORT` | Not set | No | `low` for models that reason before answering, to keep a run within the request time limit |
 | `EMBEDDING_PROVIDER` | `mock` (default) | No | `openrouter` for `thenlper/gte-base`. `mock` is feature hashing (`mock-hashing-768`), not a semantic model |
 | `EMBEDDING_MODEL` | `thenlper/gte-base` | No | |
 | `EMBEDDING_DIMENSIONS` | `768` | No | Must equal the database column. A provider returning another length fails the call; the database rejects any other length |

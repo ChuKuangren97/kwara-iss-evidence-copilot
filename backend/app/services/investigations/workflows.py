@@ -14,6 +14,7 @@ from ai.agent.contracts import InvalidOutput
 from app.core.config import settings
 from app.core.errors import ApiError
 from app.services.common import require_role
+from app.services.facilities.service import me
 from app.services.investigations import executions
 from app.services.investigations.actions import ACTIVE, OPEN_RETURNS
 from app.services.investigations.service import change as change_investigation, get as get_investigation
@@ -129,6 +130,57 @@ def _verification_input(conn, inv: dict) -> dict:
     return {"investigation_id": str(inv["id"]), "actions": actions}
 
 
+class _Answered:
+    """A live model's reply (or failure), obtained with no transaction open, replayed inside the recording one."""
+
+    def __init__(self, llm, request: tuple):
+        self.provider, self.model, self._request = llm.provider, llm.model, request
+        self._out = self._error = None
+        try:
+            self._out = llm.complete_json(*request)
+        except providers.ProviderError as e:
+            self._error = e
+
+    def complete_json(self, *request) -> dict:
+        if request != self._request:
+            raise providers.ProviderError("evidence_changed", "The evidence changed while the model was working. Run it again.",
+                                          retryable=True)
+        if self._error:
+            raise self._error
+        return self._out
+
+
+def ask_model(tx, user_id: UUID, *, workflow: str | None = None, investigation_id: UUID | None = None,
+              execution_id: UUID | None = None):
+    """The live model's answer for an evidence analysis run or retry, to pass to start() or retry() as `llm`.
+    None in mock mode and for every other workflow, which still run on the deterministic tools."""
+    if settings.llm_provider == providers.MOCK:
+        return None
+    with tx() as conn:
+        require_role(me(conn, user_id), "supervisor")
+        latest = None
+        if execution_id:
+            execution = executions.get(conn, execution_id)
+            workflow, investigation_id = execution["workflow_name"], execution["investigation_id"]
+        if workflow != "evidence_analysis":
+            return None
+        if execution_id:
+            latest = executions.require_retryable(conn, execution_id)
+        inv = get_investigation(conn, investigation_id)
+        _require_stage(inv, workflow)
+        request = wf.analysis_request(conn, latest["input"] if latest else _analysis_input(conn, inv))
+    try:
+        llm = providers.llm(settings)
+    except RuntimeError as e:  # names the missing variables, never their values
+        raise ApiError(503, "internal_error", str(e)) from None
+    return _Answered(llm, request)
+
+
+def _require_stage(inv: dict, workflow: str) -> None:
+    if inv["status"] not in START_FROM[workflow]:
+        raise ApiError(409, "invalid_transition", f"{workflow} cannot start while {inv['status']}")
+
+
 def start(conn: psycopg.Connection, user: dict, investigation_id: UUID, workflow: str, *, llm=None, embedder=None) -> dict:
     require_role(user, "supervisor")
     if workflow not in RUNNABLE:
@@ -136,8 +188,7 @@ def start(conn: psycopg.Connection, user: dict, investigation_id: UUID, workflow
     # Lock the case so two simultaneous requests cannot both pass the stage check and duplicate records.
     conn.execute("select 1 from iss.investigation where id = %s for update", [investigation_id])
     inv = get_investigation(conn, investigation_id)
-    if inv["status"] not in START_FROM[workflow]:
-        raise ApiError(409, "invalid_transition", f"{workflow} cannot start while {inv['status']}")
+    _require_stage(inv, workflow)
     embedder = embedder or providers.embedder(settings)
     if workflow == "evidence_analysis":
         inp = _analysis_input(conn, inv)
@@ -158,7 +209,7 @@ def retry(conn: psycopg.Connection, user: dict, execution_id: UUID, *, llm=None,
     if execution["workflow_name"] not in RUNNABLE:
         raise ApiError(409, "invalid_transition", f"{execution['workflow_name']} is not built yet")
     name = execution["workflow_name"]
-    if name in ("corrective_action", "verification"):  # an old failed run must not add records after a later success
+    if name != "historical_intelligence":  # an old failed run must not add records after a later success
         status = get_investigation(conn, execution["investigation_id"])["status"]
         if status not in START_FROM[name]:
             raise ApiError(409, "invalid_transition", f"{name} cannot run while {status}")

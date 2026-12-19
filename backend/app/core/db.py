@@ -1,4 +1,5 @@
 import json
+from contextlib import contextmanager
 from uuid import UUID
 
 import psycopg
@@ -24,6 +25,16 @@ def act_as(conn: psycopg.Connection, user_id: UUID) -> None:
     claims = json.dumps({"sub": sub, "role": "authenticated"})
     conn.execute("select set_config('request.jwt.claims', %s, true), set_config('request.jwt.claim.sub', %s, true), "
                  "set_config('role', 'authenticated', true)", [claims, sub])
+
+
+def get_tx(user_id: UUID = Depends(current_user_id)):
+    """For requests that must not hold a transaction across a slow call: each `with tx():` is its own, as the caller."""
+    @contextmanager
+    def tx():
+        with pool.connection() as conn, conn.transaction():
+            act_as(conn, user_id)
+            yield conn
+    return tx
 
 
 def get_conn(user_id: UUID = Depends(current_user_id)):

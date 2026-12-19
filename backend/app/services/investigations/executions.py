@@ -49,7 +49,14 @@ def finish(conn: psycopg.Connection, attempt_id: UUID, status: str, *, output: d
 
 
 def retry(conn: psycopg.Connection, user: dict, execution_id: UUID, provider: str, model: str, prompt_version: str) -> dict:
-    """New attempt with the same input. Allowed when the latest attempt failed, was cancelled, or completed incomplete."""
+    """New attempt with the same input."""
+    latest = require_retryable(conn, execution_id)
+    _new_attempt(conn, execution_id, latest["attempt_number"] + 1, latest["input"], provider, model, prompt_version)
+    return get(conn, execution_id)
+
+
+def require_retryable(conn: psycopg.Connection, execution_id: UUID) -> dict:
+    """The latest attempt, if it failed, was cancelled or completed incomplete and the case is not halted."""
     execution = get(conn, execution_id)
     inv = get_investigation(conn, execution["investigation_id"])
     if inv["status"] in ("paused", "closed", "cancelled"):
@@ -57,8 +64,7 @@ def retry(conn: psycopg.Connection, user: dict, execution_id: UUID, provider: st
     latest = execution["attempts"][-1]
     if not (latest["status"] in RETRYABLE_STATES or (latest["status"] == "completed" and not latest["is_complete"])):
         raise ApiError(409, "invalid_transition", f"Latest attempt is {latest['status']}; nothing to retry")
-    _new_attempt(conn, execution_id, latest["attempt_number"] + 1, latest["input"], provider, model, prompt_version)
-    return get(conn, execution_id)
+    return latest
 
 
 def get(conn: psycopg.Connection, execution_id: UUID) -> dict:

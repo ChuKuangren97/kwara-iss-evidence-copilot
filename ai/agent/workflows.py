@@ -10,7 +10,7 @@ from datetime import date
 
 import psycopg
 
-from ai.agent.contracts import InvalidOutput, definition, require_known, validate
+from ai.agent.contracts import InvalidOutput, definition, require_known, strict_definition, validate
 from ai.retrieval import search
 from ai.tools import actions as action_tools
 from ai.tools import cases as case_tools
@@ -38,6 +38,20 @@ def _call(trace: list | None, tool: str, inp: dict, out: dict) -> None:
         trace.append({"tool": tool, "input": inp, "output": out})
 
 
+def _analysis_request(inp: dict, items: list[dict], checks: dict) -> tuple:
+    payload = {"objective": inp["objective"], "reviewer_instructions": inp["reviewer_instructions"],
+               "evidence": [{k: (str(v) if k in ("id", "source_document_id") else v) for k, v in i.items()} for i in items],
+               "deterministic_checks": checks}
+    return (_prompt("evidence_analysis"), json.dumps(payload), "EvidenceAnalysisOutput",
+            strict_definition("EvidenceAnalysisOutput"))
+
+
+def analysis_request(conn: psycopg.Connection, inp: dict) -> tuple:
+    """What a live model is sent, so the caller can ask it before opening the transaction that records the run."""
+    items = evidence_items(conn, inp["evidence_item_ids"])
+    return _analysis_request(inp, items, evidence_tools.analyse(items))
+
+
 def evidence_analysis(conn: psycopg.Connection, inp: dict, llm, trace: list | None = None) -> dict:
     validate("EvidenceAnalysisInput", inp)
     items = evidence_items(conn, inp["evidence_item_ids"])
@@ -47,14 +61,12 @@ def evidence_analysis(conn: psycopg.Connection, inp: dict, llm, trace: list | No
     _call(trace, "evidence.compare", {"evidence_items": len(items)},
           {"findings": len(out["findings"]), "classifications": sorted({f["classification"] for f in out["findings"]})})
     if llm is not None:
-        payload = {"objective": inp["objective"], "reviewer_instructions": inp["reviewer_instructions"],
-                   "evidence": [{k: (str(v) if k in ("id", "source_document_id") else v) for k, v in i.items()} for i in items],
-                   "deterministic_checks": out}
-        out = llm.complete_json(_prompt("evidence_analysis"), json.dumps(payload), "EvidenceAnalysisOutput",
-                                definition("EvidenceAnalysisOutput"))
+        out = llm.complete_json(*_analysis_request(inp, items, out))
     validate("EvidenceAnalysisOutput", out)
     used = {l["evidence_item_id"] for f in out["findings"] for l in f["evidence_links"] if l["evidence_item_id"]}
     require_known("evidence items", used, set(inp["evidence_item_ids"]))
+    if not all(any(l["evidence_item_id"] for l in f["evidence_links"]) for f in out["findings"]):
+        raise InvalidOutput("A finding cites no supplied evidence")
     return out
 
 

@@ -69,19 +69,25 @@ class OpenRouterEmbedder:
 class OpenRouterLLM:
     provider = "openrouter"
 
-    def __init__(self, api_key: str, model: str, client: httpx.Client | None = None):
-        self.model = model
-        self._client = client or httpx.Client(timeout=120)
+    def __init__(self, api_key: str, model: str, client: httpx.Client | None = None, reasoning_effort: str | None = None):
+        self.model, self._effort = model, reasoning_effort
+        self._client = client or httpx.Client(timeout=90)  # under the 120 s the web proxy waits
         self._headers = {"Authorization": f"Bearer {api_key}"}
 
     def complete_json(self, system: str, user: str, schema_name: str, schema: dict) -> dict:
         body = {"model": self.model, "temperature": 0,
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                "response_format": {"type": "json_schema", "json_schema": {"name": schema_name, "strict": True, "schema": schema}}}
+                "response_format": {"type": "json_schema", "json_schema": {"name": schema_name, "strict": True, "schema": schema}},
+                "provider": {"require_parameters": True}}  # route only to endpoints that enforce the schema
+        if self._effort:
+            body["reasoning"] = {"effort": self._effort}
         data = _post(self._client, f"{OPENROUTER}/chat/completions", self._headers, body)
         try:
-            return json.loads(data["choices"][0]["message"]["content"])
-        except (KeyError, IndexError, TypeError, json.JSONDecodeError):
+            message = data["choices"][0]["message"]
+            if message.get("refusal"):
+                raise ProviderError("model_refused", "The model declined to answer", retryable=True)
+            return json.loads(message["content"])
+        except (KeyError, IndexError, TypeError, AttributeError, json.JSONDecodeError):
             raise ProviderError("invalid_output", "Model did not return JSON", retryable=True) from None
 
 
@@ -94,7 +100,10 @@ def _post(client: httpx.Client, url: str, headers: dict, body: dict) -> dict:
         raise ProviderError("provider_error", f"HTTP {r.status_code}", retryable=True)
     if r.status_code >= 400:
         raise ProviderError("provider_rejected", f"HTTP {r.status_code}", retryable=False)
-    return r.json()
+    try:
+        return r.json()
+    except ValueError:
+        raise ProviderError("invalid_output", "Provider reply was not JSON", retryable=True) from None
 
 
 def embedder(settings):
@@ -110,7 +119,8 @@ def llm(settings):
     if settings.llm_provider == MOCK:
         return None
     if settings.llm_provider == "openrouter":
-        return OpenRouterLLM(settings.require("openrouter_api_key"), settings.require("llm_model"))
+        return OpenRouterLLM(settings.require("openrouter_api_key"), settings.require("llm_model"),
+                             reasoning_effort=settings.llm_reasoning_effort)
     raise RuntimeError(f"Unknown LLM_PROVIDER: {settings.llm_provider}")
 
 
