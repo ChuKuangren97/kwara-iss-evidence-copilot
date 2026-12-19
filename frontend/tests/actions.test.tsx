@@ -98,6 +98,30 @@ describe('Corrective actions', () => {
     expect(within(trace).getByText(/Original draft version unavailable/)).toBeTruthy();
   });
 
+  it('filters the register by investigation, with awaiting counts, the URL and status filters', async () => {
+    signedIn();
+    const INV2 = {...INV, id: 'inv-2', reference: 'INV-2026-0002'};
+    const other = {...ACTION, id: '99999999-0000', investigation_id: 'inv-2', proposed_action: 'Repair the storage tank', status: 'approved'};
+    stubApi({...ROUTES, 'GET /investigations': {items: [INV, INV2], next_cursor: null},
+      'GET /investigations/inv-2/actions': {items: [other], next_cursor: null}, 'GET /investigations/inv-2/findings': {items: [], next_cursor: null},
+      'GET /investigations/inv-2/comparisons': {items: [], next_cursor: null}, 'GET /investigations/inv-2/closure': {items: [], next_cursor: null}});
+    open('/actions?investigation=inv-2');
+    const register = await screen.findByRole('complementary', {name: 'Corrective actions'});
+    expect(within(register).getByText('Repair the storage tank')).toBeTruthy();
+    expect(within(register).queryByText(ACTION.proposed_action)).toBeNull();
+    expect(screen.getByText(/INV-2026-0001 · .* · 1 awaiting approval/, {selector: 'option, *'})).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', {name: /^Approved/}));
+    expect(within(register).getByText('Repair the storage tank')).toBeTruthy();
+  });
+
+  it('shows all investigations with a warning for an unknown investigation ID', async () => {
+    signedIn();
+    stubApi(ROUTES);
+    open('/actions?investigation=not-a-real-id');
+    expect(await screen.findByText('Investigation not found')).toBeTruthy();
+    expect(await screen.findByRole('region', {name: 'Proposal CA-ABCDEF'})).toBeTruthy();
+  });
+
   it('says what is outstanding when a case has no proposals', async () => {
     signedIn();
     const calls = stubApi({'GET /investigations': {items: [{...INV, status: 'finding_review'}], next_cursor: null}});

@@ -1,5 +1,7 @@
 import {Badge} from '@astryxdesign/core/Badge';
+import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
+import {Selector} from '@astryxdesign/core/Selector';
 import {useState} from 'react';
 import {Link, useSearchParams} from 'react-router';
 import {useSession} from '../../app/session';
@@ -13,7 +15,7 @@ import type {CorrectiveAction, Investigation, InvestigationStatus} from '../../s
 import {isActive} from '../dashboard/figures';
 import {ActionLifecycle} from './ActionLifecycle';
 import {ActionTrace} from './ActionTrace';
-import {APPROVED_ACTION, day, isOverdue, latestAssessment, OUTCOME} from './actionState';
+import {APPROVED_ACTION, day, isOverdue, latestAssessment, OPEN_ACTION, OUTCOME} from './actionState';
 
 // Stages at or after drafting; earlier cases cannot hold a proposal, so they are not asked for any.
 const MAY_HAVE_ACTIONS: InvestigationStatus[] = ['action_proposal', 'action_approval', 'action_in_progress', 'verification', 'closure_review', 'closed', 'paused'];
@@ -55,7 +57,15 @@ function View({investigations, actions, all, mode, reload}: {investigations: Inv
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState('all');
   const invOf = (id: string) => investigations.find(i => i.id === id);
-  const scoped = params.get('investigation') ? invOf(params.get('investigation')!) : undefined;
+  const asked = params.get('investigation');
+  const scoped = asked ? invOf(asked) : undefined;
+  const awaiting = (id: string) => all.filter(a => a.investigation_id === id && OPEN_ACTION.includes(a.status)).length;
+  const choose = (id: string) => {
+    const p = new URLSearchParams(params);
+    if (id === 'all') p.delete('investigation'); else p.set('investigation', id);
+    p.delete('action');
+    setParams(p);
+  };
   const inScope = scoped ? actions.filter(a => a.investigation_id === scoped.id) : actions;
   const matches = (a: CorrectiveAction, s: string) => s === 'all' || (s === 'overdue' ? isOverdue(a) : a.status === s);
   const statuses = [...new Set(inScope.map(a => a.status)), ...(inScope.some(isOverdue) ? ['overdue'] : [])];
@@ -80,9 +90,17 @@ function View({investigations, actions, all, mode, reload}: {investigations: Inv
             </button>
           ))}
         </div>
-        {scoped && <span className="muted">Showing {scoped.reference} · <Link to="/actions">show all investigations</Link></span>}
+        <Selector label="Investigation" size="sm" value={scoped?.id ?? 'all'} onChange={v => choose(v ?? 'all')}
+          options={[{value: 'all', label: `All investigations (${all.filter(a => OPEN_ACTION.includes(a.status)).length} awaiting approval)`},
+            ...[...investigations].sort((x, y) => x.reference.localeCompare(y.reference)).map(i => ({value: i.id,
+              label: `${i.reference} · ${facility(i.facility_id)?.name ?? 'Facility unavailable'} · ${STATUS[i.status].label} · ${awaiting(i.id)} awaiting approval`}))]} />
       </div>
-      {!selected ? (
+      {asked && !scoped && <Banner status="warning" title="Investigation not found"
+        description="No investigation with that ID is visible to you, so actions from all investigations are shown." />}
+      {selected === undefined && inScope.length > 0 && (
+        <section className="card"><p className="empty"><b>No actions match this status filter</b>Choose another status, or All.</p></section>
+      )}
+      {!selected && inScope.length > 0 ? null : !selected ? (
         <section className="card">
           <p className="empty">{mode === 'all'
             ? <><b>No corrective action proposals yet</b>Proposals are drafted from confirmed findings, after historical comparison.</>

@@ -19,5 +19,6 @@ describe('Investigation report', () => {
     expect(within(outcome).getByText(/Closed by Demo Supervisor A/)).toBeTruthy();
     expect(screen.getByRole('button', {name: 'Print or save as PDF'})).toBeTruthy();
     expect(screen.getByText('Nothing has been verified.')).toBeTruthy();
+    expect(within(screen.getByRole('region', {name: 'Executive summary'})).getByText(/Outcome: No action required/)).toBeTruthy();
   });
 });

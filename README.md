@@ -13,6 +13,7 @@ ISS Copilot is an AI-assisted investigation platform for **Integrated Supportive
 The site opens in a **read-only judging mode** over synthetic demonstration data.
 - **Full lifecycle:** open **Investigations → INV-2026-0599**, then **View report**.
 - **Live OpenRouter evidence analysis:** open **INV-2026-0725**.
+- **Step by step:** see the [judge's demo guide](#judges-demo-guide).
 
 > All facilities, people, records and outcomes in this prototype are **fictional**. Nothing here is a Kwara State health record or government statistic, and no government system is connected.
 
@@ -98,6 +99,12 @@ The **orchestrator** (`backend/app/services/investigations/workflows.py`) owns i
 
 Every result shows where it came from. Model output is labelled with its provider and model; rule-based output is labelled "Deterministic analysis, not an AI model". The four workflows are **specialised, orchestrated steps**, not autonomous agents: people decide at every gate.
 
+**Transparency in practice:**
+- **One live model.** The only live LLM inference is evidence analysis. Everything else is deterministic code whose output is labelled as such.
+- **Historical retrieval is not semantic.** It uses deterministic hashing-based embeddings: shared words raise similarity, but meaning is not modelled. The pipeline can use semantic embeddings, but they are not used in the deployed build.
+- **People decide.** Supervisors confirm or reject findings, approve, modify, return or reject proposals, accept verification assessments and close cases. Each decision is stored with the person, time and reason.
+- **Reported is not verified.** Progress updates and "completed" statements are recorded as claims. Only follow-up evidence, assessed against the action's success criteria and accepted by a person, counts as verification.
+
 ## End-to-end investigation lifecycle
 
 | # | Stage | Who acts |
@@ -131,6 +138,28 @@ Open the case, use **View report** for the full record, and explore the evidence
 
 **Screenshots** are not included in this README. The live application is the reference: every screen above can be opened there without signing in.
 
+## Judge's demo guide
+
+Everything below runs on the live site in read-only mode, so there are no sign-in or decision buttons. All data is synthetic.
+
+1. **Open <https://kwara-iss-evidence-copilot.vercel.app/>.** The Overview shows case counts, findings awaiting review and recent activity, under a "Public judging demo: read-only" banner.
+2. **Live AI: INV-2026-0725.** Open **Investigations** and choose INV-2026-0725.
+   - In the stage list, the *Evidence analysis* stage is labelled `openrouter · prime-intellect/intellect-4:free`: genuine model output.
+   - Click a finding to see the passages it cites, with document and location.
+   - Its findings are still awaiting human review: the model's output has not taken effect.
+3. **Full lifecycle: INV-2026-0599.** Open it from **Investigations**. Its four workflow runs were produced in **deterministic mode** and are labelled as such.
+   - **Evidence traceability:** the *Evidence graph* and *Evidence explorer* tabs link each finding to the exact passages behind it, including contradicting and missing records.
+   - **Findings and human decisions:** each finding shows its classification and the supervisor's decision with name, time and reason.
+   - **Execution history:** every run, attempt and tool call is listed, with provider and model.
+   - **Historical comparison:** the *Historical comparison* tab shows the similar past case, the differences and the caveat that similarity does not prove a shared cause.
+4. **Corrective actions:** open **Corrective Actions** (`/actions`) and select an action of INV-2026-0599. The *Action trace* runs from the original draft and who produced it, through the human decision (with a changed-fields table where a proposal was modified), to the approved action.
+5. **Follow-up and verification:** open **Verification** (`/verification`). Look for:
+   - follow-up evidence;
+   - implementation updates, labelled as reported claims;
+   - the assessment's met and unmet criteria, with the evidence each one cites;
+   - the supervisor's acceptance, which is separate from the closure decision.
+6. **Report:** open **Reports** (`/reports`) and choose INV-2026-0599, or use **View report** on the case. It records the evidence, findings, decisions, actions, verification and the human closure, *partially resolved*, with its reason.
+
 ## Evidence integrity and human oversight
 
 The first four points below are in the current code but **not yet deployed** to the live site.
@@ -163,15 +192,18 @@ The prototype runs end to end today: a hosted frontend and API, a managed Postgr
 5. **Role-based access, audit, training and data protection** established before expansion.
 6. **Expand gradually**, based on measured results.
 
-**Proposed pilot metrics** (to be measured; these are not achieved results):
+**Proposed pilot evaluation metrics** (to be measured; these are not achieved results):
 
-- time to review a supervision case;
-- share of findings with traceable evidence;
-- corrective actions assigned and followed up;
-- reported completions supported by verification evidence;
-- recurring issues identified across rounds;
-- agreement between AI findings and human reviewers;
-- false-positive and missed-discrepancy rates.
+| Metric | What it would show |
+|---|---|
+| Investigation time | Time from linking records to decided findings, against current practice |
+| Evidence-linked findings | Share of findings whose cited evidence a reviewer agrees supports them |
+| Corrective-action accountability | Share of findings with an approved action, an owner and a deadline |
+| Follow-up evidence completeness | Share of approved actions with the required follow-up evidence submitted on time |
+| Verification rates | Share of "completed" actions whose resolution is supported by verified evidence |
+| Recurrence of identified issues | How often a resolved issue reappears in later supervision rounds |
+
+Agreement between AI findings and human reviewers, and false-positive and missed-discrepancy rates, would also be tracked. None of these can be claimed today. They require a real-world pilot with authorised records and baseline data from current supervision practice, measured before and during use.
 
 ## Current capabilities and limitations
 
@@ -250,6 +282,18 @@ Further reading: [architecture](docs/architecture.md) · [AI workflows](docs/ai-
 ## Research and references
 
 The public-health context above is described qualitatively. No statistics or external citations are included, because none could be verified within the submission deadline, and the project does not present unverified figures. The demonstration data is entirely synthetic; see [synthetic dataset](docs/synthetic-dataset.md).
+
+## AI-assisted development
+
+The project was built by directing AI tools through scoped tasks, then inspecting their output, checking the implementation, running tests and correcting issues.
+
+| Tool | Contribution |
+|---|---|
+| ChatGPT | Problem research, system architecture, workflow design, the seven-phase roadmap, implementation planning, prompts for coding agents and code review |
+| Claude Code | Repository readiness audit, backend foundation, Supabase setup, API implementation, JWT security corrections, testing and final deployment checks |
+| OpenCode | Repository scaffolding, feature implementation, frontend and backend development, debugging and tests |
+| OpenDesign | UI and UX exploration and interface design |
+| OpenRouter | Live LLM inference for evidence analysis in the running application |
 
 ## Licence
 
