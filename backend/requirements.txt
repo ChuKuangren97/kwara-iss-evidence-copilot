@@ -1,0 +1,15 @@
+# Production dependencies for the API (backend/pyproject.toml), pinned to the tested versions.
+fastapi==0.168.3
+uvicorn==0.58.0
+psycopg[binary,pool]==3.3.10
+psycopg-pool==3.3.4
+pydantic==2.14.4
+pydantic-settings==2.16.4
+pyjwt[crypto]==2.15.1
+httpx==0.29.0
+jsonschema==4.26.0
+referencing==0.37.0
+python-multipart==0.0.37
+pymupdf==2.3
+python-docx==1.2.0
+openpyxl==3.1.5
