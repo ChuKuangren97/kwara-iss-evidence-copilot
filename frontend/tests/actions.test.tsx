@@ -18,6 +18,7 @@ const ROUTES = {
     human_review_status: 'confirmed', decisions: [], evidence_links: [{id: 'l1', role: 'supports', rationale: 'Says unreliable.', evidence_item_id: 'e1abc0', expected_evidence: null}]}], next_cursor: null},
   'GET /investigations/inv-1/comparisons': {items: [{id: 'c1', finding_id: 'f1', historical_case_id: 'h1', differences: 'Different pump.',
     causation_caveat: 'Similarity does not establish a shared cause or predict that an intervention will succeed.'}], next_cursor: null},
+  'GET /investigations/inv-1/closure': {items: [], next_cursor: null},
   'GET /historical-cases/h1': {id: 'h1', reference: 'CASE-H-01', issue_category: 'water_supply', intervention: 'Daily reserve log', documented_outcome: 'Fewer gaps'},
 };
 const open = (route = '/actions') => renderAt(route, {'/actions': <CorrectiveActions />});
@@ -64,6 +65,37 @@ describe('Corrective actions', () => {
     expect(screen.getByText('Submitted, not yet reviewed')).toBeTruthy();
     expect(screen.getByRole('button', {name: 'Record update'})).toBeTruthy();
     expect(screen.queryByRole('button', {name: 'Approve'})).toBeNull();
+  });
+
+  it('traces a modified action back to its original draft and the human decision', async () => {
+    signedIn();
+    const original = {...ACTION, status: 'returned', decisions: []};
+    const modify = {id: 'd1', investigation_id: 'inv-1', entity_type: 'corrective_action', entity_id: ACTION.id, decision: 'modify_and_approve',
+      rationale: 'Shorter deadline agreed with the LGA.', made_by_name: 'Demo Supervisor A', decided_at: '2026-12-19T08:00:00Z'};
+    const approved = {...ACTION, id: 'fedcba02-0000', supersedes_id: ACTION.id, is_ai_generated: false, status: 'in_progress', deadline: '2026-12-30',
+      decisions: [modify]};
+    stubApi({...ROUTES, 'GET /investigations': {items: [{...INV, status: 'action_in_progress'}], next_cursor: null},
+      'GET /investigations/inv-1/actions': {items: [original, approved], next_cursor: null}, 'GET /investigations/inv-1/closure': {items: [], next_cursor: null},
+      'GET /documents': {items: [], next_cursor: null}});
+    open('/actions?action=fedcba02-0000');
+    const trace = await screen.findByLabelText('Action trace');
+    expect(within(trace).getByText(/Drafted by the corrective action workflow \(Deterministic analysis/)).toBeTruthy();
+    expect(within(trace).getByText(/Modified and approved by Demo Supervisor A/)).toBeTruthy();
+    const row = within(trace).getByRole('row', {name: /Deadline/});
+    expect(row.textContent).toMatch(/5 Jan 2027|2027/);
+    expect(row.textContent).toMatch(/30 Dec 2026|2026-12-30|Dec/);
+    expect(within(trace).getByText(/Only a supervisor’s closure decision closes the investigation/)).toBeTruthy();
+  });
+
+  it('says the original draft is unavailable instead of rebuilding it', async () => {
+    signedIn();
+    const orphan = {...ACTION, supersedes_id: 'missing-0000', status: 'in_progress', is_ai_generated: false};
+    stubApi({...ROUTES, 'GET /investigations': {items: [{...INV, status: 'action_in_progress'}], next_cursor: null},
+      'GET /investigations/inv-1/actions': {items: [orphan], next_cursor: null}, 'GET /investigations/inv-1/closure': {items: [], next_cursor: null},
+      'GET /documents': {items: [], next_cursor: null}});
+    open();
+    const trace = await screen.findByLabelText('Action trace');
+    expect(within(trace).getByText(/Original draft version unavailable/)).toBeTruthy();
   });
 
   it('says what is outstanding when a case has no proposals', async () => {

@@ -14,6 +14,7 @@ import {API_BASE, setUnauthorizedHandler} from '../services/api/client';
 import {getSession, signOut} from '../services/supabase/auth';
 import {CorrectiveActions} from '../features/actions/CorrectiveActions';
 import {InvestigationReport} from '../features/report/InvestigationReport';
+import {ReportList} from '../features/report/ReportList';
 import {AppFrame, type Mode} from './AppFrame';
 import {RouterLink} from './RouterLink';
 
@@ -54,6 +55,7 @@ export function App() {
               <Route path="actions" element={<CorrectiveActions />} />
               <Route path="verification" element={<CorrectiveActions key="v" mode="verification" />} />
               <Route path="investigations/:id/report" element={<InvestigationReport />} />
+              <Route path="reports" element={<ReportList />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

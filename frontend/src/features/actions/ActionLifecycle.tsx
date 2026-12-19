@@ -3,7 +3,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Dialog} from '@astryxdesign/core/Dialog';
 import {useState} from 'react';
 import {useSession} from '../../app/session';
-import {byLocation, formatDate, humanize, producedBy} from '../../components/ui/labels';
+import {byLocation, evRef, formatDate, humanize, producedBy} from '../../components/ui/labels';
 import {Loaded} from '../../components/ui/PageState';
 import {useApi} from '../../hooks/useApi';
 import {api} from '../../services/api/client';
@@ -129,7 +129,7 @@ export function AssessmentView({assessment: v, criteria}: {assessment: Assessmen
       <ul className="lc-dot-list">
         {v.criteria_results.map(r => (
           <li key={r.criterion_id}><b>{humanize(r.result)}</b>: {criteria.find(c => c.id === r.criterion_id)?.text ?? r.criterion_id}. {r.rationale}
-            {r.evidence_item_ids.length > 0 && ` (${r.evidence_item_ids.length} follow-up passage(s) cited)`}</li>
+            {r.evidence_item_ids.length > 0 && ` Cites follow-up evidence ${r.evidence_item_ids.map(evRef).join(', ')}.`}</li>
         ))}
         {v.unresolved_gaps.map(g => <li key={g}><b>Gap:</b> {g}</li>)}
       </ul>

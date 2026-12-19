@@ -73,7 +73,8 @@ describe('App', () => {
     await renderApp('/', {SUPABASE_URL: 'http://127.0.0.1:54321'});
     expect(await screen.findByText('Verified resolutions')).toBeTruthy();
     expect(await screen.findAllByText('Not yet implemented')).toBeTruthy(); // unbuilt, not zero
-    expect(screen.getByText('Per case')).toBeTruthy(); // reports live on each investigation
+    await userEvent.click(screen.getByRole('link', {name: 'Reports'}));
+    expect(await screen.findByRole('heading', {name: 'One report per investigation.', level: 1})).toBeTruthy();
     expect(screen.getByRole('link', {name: 'Corrective Actions'})).toBeTruthy();
     await userEvent.click(screen.getByRole('link', {name: 'Evidence Library'}));
     expect(await screen.findByRole('heading', {name: 'Trace every claim to a source.', level: 1})).toBeTruthy();

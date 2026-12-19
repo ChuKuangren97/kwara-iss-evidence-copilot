@@ -27,19 +27,10 @@ function NavItem({to, icon: I, label, count}: {to: string; icon: Icon; label: st
   );
 }
 
-/** A section the reference shows but the backend does not support yet: visible, labelled, not clickable. */
-function NotBuilt({icon: I, label, when}: {icon: Icon; label: string; when: string}) {
-  return (
-    <span className="nav-item" aria-disabled="true" title={`${label}: not built yet (${when})`} aria-label={`${label}, not built yet (${when})`}>
-      <I className="nav-ico" aria-hidden /><span className="nav-label">{label}</span><span className="nav-soon">{when}</span>
-    </span>
-  );
-}
-
 function Crumbs({investigations}: {investigations: Investigation[]}) {
   const {pathname} = useLocation();
   const [, section, id] = pathname.split('/');
-  const name = ({investigations: 'Investigations', evidence: 'Evidence Library', historical: 'Historical Intelligence', actions: 'Corrective Actions', verification: 'Verification'} as Record<string, string>)[section] ?? 'Overview';
+  const name = ({investigations: 'Investigations', evidence: 'Evidence Library', historical: 'Historical Intelligence', actions: 'Corrective Actions', verification: 'Verification', reports: 'Reports'} as Record<string, string>)[section] ?? 'Overview';
   if (!id) return <nav className="crumbs" aria-label="Breadcrumb"><b>{name}</b></nav>;
   const leaf = id === 'new' ? 'New investigation' : investigations.find(i => i.id === id)?.reference ?? 'Investigation';
   return (
@@ -152,7 +143,7 @@ export function AppFrame({mode, onModeChange, onSignOut}: {mode: Mode; onModeCha
           <NavItem to="/verification" icon={ShieldCheckIcon} label="Verification" />
           <span className="nav-group">Evidence</span>
           <NavItem to="/evidence" icon={FolderOpenIcon} label="Evidence Library" />
-          <NotBuilt icon={ChartBarIcon} label="Reports" when="Per case" />
+          <NavItem to="/reports" icon={ChartBarIcon} label="Reports" />
         </nav>
         <div className="side-foot">
           <div className={`agent-chip${health.error ? ' is-down' : ''}`} role="status">

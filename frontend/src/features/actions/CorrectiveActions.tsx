@@ -12,6 +12,7 @@ import {api} from '../../services/api/client';
 import type {CorrectiveAction, Investigation, InvestigationStatus} from '../../services/api/types';
 import {isActive} from '../dashboard/figures';
 import {ActionLifecycle} from './ActionLifecycle';
+import {ActionTrace} from './ActionTrace';
 import {APPROVED_ACTION, day, isOverdue, latestAssessment, OUTCOME} from './actionState';
 
 // Stages at or after drafting; earlier cases cannot hold a proposal, so they are not asked for any.
@@ -43,13 +44,13 @@ export function CorrectiveActions({mode = 'all'}: {mode?: 'all' | 'verification'
   const state = useApi(load, []);
   return (
     <Loaded state={state} label="corrective actions">
-      {data => <View {...data} mode={mode} reload={state.reload}
+      {data => <View {...data} all={data.actions} mode={mode} reload={state.reload}
         actions={mode === 'all' ? data.actions : data.actions.filter(a => a.follow_ups.length || a.assessments.length)} />}
     </Loaded>
   );
 }
 
-function View({investigations, actions, mode, reload}: {investigations: Investigation[]; actions: CorrectiveAction[]; mode: 'all' | 'verification'; reload: () => void}) {
+function View({investigations, actions, all, mode, reload}: {investigations: Investigation[]; actions: CorrectiveAction[]; all: CorrectiveAction[]; mode: 'all' | 'verification'; reload: () => void}) {
   const {facility} = useSession();
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState('all');
@@ -107,21 +108,21 @@ function View({investigations, actions, mode, reload}: {investigations: Investig
               })}
             </div>
           </aside>
-          {inv && <Proposal key={selected.id} action={selected} inv={inv} reload={reload} />}
+          {inv && <Proposal key={selected.id} action={selected} all={all} inv={inv} reload={reload} />}
         </div>
       )}
     </>
   );
 }
 
-function Proposal({action: a, inv, reload}: {action: CorrectiveAction; inv: Investigation; reload: () => void}) {
+function Proposal({action: a, all, inv, reload}: {action: CorrectiveAction; all: CorrectiveAction[]; inv: Investigation; reload: () => void}) {
   const {facility} = useSession();
   const [inspecting, setInspecting] = useState<string | null>(null);
   const state = useApi(async signal => {
-    const [findings, comparisons] = await Promise.all([api.findings(inv.id, signal), api.comparisons(inv.id, signal)]);
+    const [findings, comparisons, closures] = await Promise.all([api.findings(inv.id, signal), api.comparisons(inv.id, signal), api.closures(inv.id, signal)]);
     const used = comparisons.filter(c => a.comparison_ids.includes(c.id));
     const cases = await Promise.all(used.map(c => api.historicalCase(c.historical_case_id, signal)));
-    return {finding: findings.find(f => f.id === a.finding_id), history: used.map((c, i) => ({comparison: c, past: cases[i]}))};
+    return {finding: findings.find(f => f.id === a.finding_id), history: used.map((c, i) => ({comparison: c, past: cases[i]})), closures};
   }, [inv.id, a.id]);
   const f = facility(inv.facility_id);
 
@@ -162,7 +163,7 @@ function Proposal({action: a, inv, reload}: {action: CorrectiveAction; inv: Inve
         <p>{a.rationale ?? 'No rationale was recorded.'}</p>
       </div>
       <Loaded state={state} label="the supporting records">
-        {({finding, history}) => (
+        {({finding, history, closures}) => (
           <>
             {finding && (
               <div className="lc-linked-wrap">
@@ -208,6 +209,7 @@ function Proposal({action: a, inv, reload}: {action: CorrectiveAction; inv: Inve
               )) : <p>No similar past case informed this draft.</p>}
               <Link className="lc-small-note" to={`/historical?investigation=${inv.id}`}>Open Historical Intelligence</Link>
             </div>
+            <ActionTrace action={a} all={all} inv={inv} closures={closures} />
           </>
         )}
       </Loaded>
