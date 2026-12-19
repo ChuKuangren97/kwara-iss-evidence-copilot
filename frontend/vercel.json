@@ -1,0 +1,16 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://kwara-iss-evidence-copilot.onrender.com/api/:path*"
+    },
+    {
+      "source": "/health",
+      "destination": "https://kwara-iss-evidence-copilot.onrender.com/health"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}

@@ -19,7 +19,7 @@ A hosted project exists and its credentials are held by the project owner.
 
 Direct database connections use IPv6 unless the project has the IPv4 add-on. On an IPv4-only network use the shared pooler in **session mode** (port 5432). See [Supabase connection documentation](https://supabase.com/docs/guides/database/connecting-to-postgres) and [API keys](https://supabase.com/docs/guides/api/api-keys).
 
-The frontend build receives only the URL and publishable key, as `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Never give any other value a `VITE_` prefix: Vite puts those in the browser bundle.
+The frontend build receives only the URL and publishable key, as `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, with no `VITE_` prefix (frontend/vite.config.ts lists both). Never give any other value a `VITE_` prefix: Vite puts those in the browser bundle.
 
 ### Frontend and local sign-in
 
