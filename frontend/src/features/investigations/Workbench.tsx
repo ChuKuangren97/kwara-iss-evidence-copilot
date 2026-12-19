@@ -3,7 +3,7 @@ import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
 import {Dialog} from '@astryxdesign/core/Dialog';
 import {useState} from 'react';
-import {Link, useParams} from 'react-router';
+import {Link, useNavigate, useParams} from 'react-router';
 import {useSession} from '../../app/session';
 import {CLASSIFICATION, formatDate, STATUS, WORKFLOW} from '../../components/ui/labels';
 import {CardHead} from '../../components/ui/PageHead';
@@ -12,6 +12,7 @@ import {useApi} from '../../hooks/useApi';
 import {api} from '../../services/api/client';
 import type {EvidenceItem, Investigation, WorkflowExecution} from '../../services/api/types';
 import {buildGraph, EvidenceGraph} from './EvidenceGraph';
+import {ExtractionPanel} from './ExtractionPanel';
 import {DecisionDialog, DecisionHistory, type DecisionTarget, ReviewBanner, ReviewControls} from './FindingReview';
 import {buildPlan, classificationSummary, KIND_GROUPS, kindOf, latestRun, runState, type NextAction} from './stages';
 import {
@@ -62,7 +63,9 @@ function WorkbenchView({inv, reloadInvestigation}: {inv: Investigation; reloadIn
   const executions = useApi(signal => api.executions(inv.id, signal), [inv.id]);
   const timeline = useApi(signal => api.timeline(inv.id, signal), [inv.id]);
   const others = useApi(signal => api.investigations({facility_id: inv.facility_id}, signal), [inv.facility_id]);
-  const reloadAll = () => [reloadInvestigation, findings.reload, history.reload, executions.reload, timeline.reload, corrective.reload, sources.reload].forEach(f => f());
+  const extraction = useApi(signal => api.extraction(inv.id, signal), [inv.id]);
+  const navigate = useNavigate();
+  const reloadAll = () => [reloadInvestigation, findings.reload, history.reload, executions.reload, timeline.reload, corrective.reload, sources.reload, extraction.reload].forEach(f => f());
 
   const f = facility(inv.facility_id);
   const canRun = me.role === 'supervisor';
@@ -148,6 +151,21 @@ function WorkbenchView({inv, reloadInvestigation}: {inv: Investigation; reloadIn
               <Button label={actionLabel(plan.next.action)} variant="primary" size="sm" isLoading={busy} isDisabled={busy} onClick={() => act(plan.next!.action!)} />
             )}
             <Button label="View report" size="sm" variant="secondary" href={`/investigations/${inv.id}/report`} />
+            {canRun && inv.status === 'closed' && (
+              <Button label="Rerun investigation" size="sm" variant="secondary" isLoading={busy} isDisabled={busy}
+                tooltip="Start a new investigation with the same question and records. This one stays as it is."
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const created = await api.rerunInvestigation(inv.id, `Rerun of ${inv.reference} from the workbench`);
+                    navigate(`/investigations/${created.id}`);
+                  } catch (e) {
+                    setNotice({status: 'error', title: 'Could not start the rerun', description: (e as Error).message});
+                  } finally {
+                    setBusy(false);
+                  }
+                }} />
+            )}
           </div>
         </div>
         {titleOf(inv.objective) !== inv.objective.replace(/[.]$/, '') && <p className="wb-objective"><b>Investigation objective:</b> {inv.objective}</p>}
@@ -170,6 +188,10 @@ function WorkbenchView({inv, reloadInvestigation}: {inv: Investigation; reloadIn
           <div className="wb-fact"><small>Human review</small><b>{findings.data ? (allFindings.length ? `${pending} pending · ${confirmed} confirmed · ${rejected} rejected` : 'Nothing to review yet') : '…'}</b></div>
           <div className="wb-fact"><small>Workflow progress</small><b>{isReady ? `${plan.done} of ${plan.total} stages` : '…'}</b></div>
         </div>
+        {extraction.data && (
+          <ExtractionPanel inv={inv} data={extraction.data} canRun={canRun && !halted} onInspect={showSource}
+            onChanged={message => { setNotice({status: 'success', title: message}); reloadAll(); }} />
+        )}
         <div className="wb-controls">
           <details className="wb-runs">
             <summary>Execution history · {executions.data ? `${runs.length} run${runs.length === 1 ? '' : 's'}` : 'loading'}</summary>

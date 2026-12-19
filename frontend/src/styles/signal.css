@@ -404,6 +404,8 @@ textarea.input { resize: vertical; line-height: 1.5; }
 .wb-banner { margin-top: 10px; }
 .wb-facts { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .wb-controls { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.extract-list { list-style: none; margin: var(--space-2, 8px) 0; padding: 0; display: grid; gap: var(--space-2, 8px); }
+.extract-list li { display: flex; justify-content: space-between; gap: var(--space-3, 12px); align-items: flex-start; }
 .wb-runs summary { cursor: pointer; font-size: 11px; font-weight: 600; color: var(--accent); }
 .run-history { display: grid; gap: 8px; margin-top: 8px; font-size: 11px; color: var(--text-2); }
 .run-history > li { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }

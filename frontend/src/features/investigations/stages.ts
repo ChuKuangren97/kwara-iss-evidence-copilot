@@ -117,7 +117,9 @@ export function buildPlan({inv, documents, evidence, findings, comparisons, acti
   const periods = [...new Set(documents.map(d => d.supervision_period))].sort();
   const processing = documents.filter(d => ['queued', 'extracting', 'structuring'].includes(d.processing_status)).length;
   const failedDocs = documents.filter(d => d.processing_status === 'failed').length;
-  const reviewDocs = documents.filter(d => d.processing_status === 'needs_review').length;
+  const reviewDocs = documents.filter(d => d.processing_status === 'needs_review' && d.review_status !== 'human_verified').length;
+  const extractionBlockers = [processing && `${plural(processing, 'document')} still processing`, failedDocs && `${plural(failedDocs, 'document')} failed extraction`,
+    reviewDocs && `${plural(reviewDocs, 'document')} ${reviewDocs === 1 ? 'needs' : 'need'} extraction review`].filter((b): b is string => !!b);
   const reviewItems = evidence.filter(e => e.human_review_status === 'edited_needs_confirmation' || e.extraction_status !== 'extracted').length;
   const methods = [...new Set(evidence.map(e => e.extraction_method))];
 
@@ -147,7 +149,8 @@ export function buildPlan({inv, documents, evidence, findings, comparisons, acti
     warnings.push(`Historical comparisons are on record (${comparisons.length}) but there is no recorded historical run that completed.`);
   }
 
-  const analysisReady = STARTS_FROM.evidence_analysis.includes(inv.status) && documents.length > 0;
+  // The backend refuses analysis until every linked document's extraction is ready (or accepted after review).
+  const analysisReady = STARTS_FROM.evidence_analysis.includes(inv.status) && documents.length > 0 && !extractionBlockers.length;
   // An evidence request leaves its finding unresolved: review is done only when every finding is confirmed or rejected.
   const reviewDone = aState === 'completed' && pending === 0 && requested === 0;
   const historyReady = reviewDone && confirmed > 0 && STARTS_FROM.historical_intelligence.includes(inv.status);
@@ -248,11 +251,11 @@ export function buildPlan({inv, documents, evidence, findings, comparisons, acti
   const halted = HALTED.includes(inv.status);
   if (halted) for (const s of stages) if (s.state === 'current') s.state = 'pending';
   const built = stages.filter(s => s.state !== 'unbuilt');
-  return {stages, warnings, next: nextStep(inv, stages, {analysis, history, drafting, verifying, actions, findings, canRun, pending, requested, confirmed, rejected}), done: built.filter(s => s.state === 'done').length, total: built.length};
+  return {stages, warnings, next: nextStep(inv, stages, {analysis, history, drafting, verifying, actions, findings, canRun, pending, requested, confirmed, rejected, extractionBlockers}), done: built.filter(s => s.state === 'done').length, total: built.length};
 }
 
-function nextStep(inv: Investigation, stages: Stage[], {analysis, history, drafting, verifying, actions, findings, canRun, pending, requested, confirmed, rejected}: {
-  analysis?: WorkflowExecution; history?: WorkflowExecution; drafting?: WorkflowExecution; verifying?: WorkflowExecution; actions: CorrectiveAction[]; findings: Finding[]; canRun: boolean; pending: number; requested: number; confirmed: number; rejected: number;
+function nextStep(inv: Investigation, stages: Stage[], {analysis, history, drafting, verifying, actions, findings, canRun, pending, requested, confirmed, rejected, extractionBlockers}: {
+  analysis?: WorkflowExecution; history?: WorkflowExecution; drafting?: WorkflowExecution; verifying?: WorkflowExecution; actions: CorrectiveAction[]; findings: Finding[]; canRun: boolean; pending: number; requested: number; confirmed: number; rejected: number; extractionBlockers: string[];
 }): Plan['next'] {
   const only = (action: NextAction) => (canRun ? action : undefined);
   const proposals = {label: 'Open corrective actions', href: `/actions?investigation=${inv.id}`};
@@ -315,6 +318,10 @@ function nextStep(inv: Investigation, stages: Stage[], {analysis, history, draft
   }
   if (inv.status === 'evidence_collection' && requested && runState(analysis) === 'completed') {
     return {text: `Review ended with more evidence requested for ${plural(requested, 'finding')}. Link the additional records, then run evidence analysis again: its findings are reviewed afresh, and the earlier decisions stay in the history.${who}`, action: only('run_analysis')};
+  }
+  if (extractionBlockers.length && STARTS_FROM.evidence_analysis.includes(inv.status)) {
+    return {text: 'Evidence extraction must be finished before analysis can run. Inspect each document listed under Evidence extraction, then accept or rerun its extraction.',
+      blockers: extractionBlockers, link: {label: 'Resolve extraction', href: '#extraction'}};
   }
   const current = stages.find(s => s.state === 'current');
   switch (current?.key) {

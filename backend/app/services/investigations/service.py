@@ -6,6 +6,7 @@ being overwritten.
 from uuid import UUID
 
 import psycopg
+from psycopg.types.json import Jsonb
 
 from app.core.errors import ApiError, not_found
 from app.services.common import cursor_clause, page, require_role
@@ -85,6 +86,23 @@ def link_sources(conn: psycopg.Connection, user: dict, investigation_id: UUID, d
     if inv["status"] == "initiated":
         return change(conn, inv, "status = 'evidence_collection'", [])
     return get(conn, inv["id"])
+
+
+def rerun(conn: psycopg.Connection, user: dict, investigation_id: UUID, reason: str) -> dict:
+    """A new investigation from a closed one: same question, facility, period and linked records; no workflow results
+    or human decisions are copied, so it follows every gate from the start. The original is not changed."""
+    require_role(user, "supervisor")
+    original = get(conn, investigation_id)
+    if original["status"] != "closed":
+        raise ApiError(409, "invalid_transition", "Only a closed investigation can be rerun")
+    new = create(conn, user, original["facility_id"], original["objective"], original["supervision_period"])
+    if original["source_document_ids"]:
+        new = link_sources(conn, user, new["id"], original["source_document_ids"], f"Linked in {original['reference']}; rerun: {reason}")
+    conn.execute("select iss.record_audit(%s, 'investigation.rerun_from', 'investigation', %s, %s)",
+                 [new["id"], original["id"], Jsonb({"original": original["reference"], "reason": reason})])
+    conn.execute("select iss.record_audit(%s, 'investigation.rerun_created', 'investigation', %s, %s)",
+                 [original["id"], new["id"], Jsonb({"rerun": new["reference"], "reason": reason})])
+    return new
 
 
 def _cancel_active_attempts(conn: psycopg.Connection, investigation_id: UUID, reason: str) -> None:

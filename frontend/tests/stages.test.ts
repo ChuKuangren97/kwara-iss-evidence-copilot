@@ -39,6 +39,15 @@ describe('investigation stages follow the recorded runs', () => {
     expect(plan.warnings).toEqual([]);
   });
 
+  it('holds analysis until extraction review is done, naming what is outstanding', () => {
+    const blocked = buildPlan(base({documents: [{...doc, processing_status: 'needs_review'}]}));
+    expect(blocked.next?.action).toBeUndefined();
+    expect(blocked.next?.blockers).toEqual(['1 document needs extraction review']);
+    expect(blocked.next?.link?.href).toBe('#extraction');
+    const accepted = buildPlan(base({documents: [{...doc, processing_status: 'needs_review', review_status: 'human_verified'}]}));
+    expect(accepted.next?.action).toBe('run_analysis');
+  });
+
   it('does not treat findings without a recorded run as a completed analysis', () => {
     const plan = buildPlan(base({inv: inv({status: 'finding_review'}), findings: [finding()]}));
     expect(stage(plan, 'analysis').state).not.toBe('done');

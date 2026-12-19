@@ -14,6 +14,7 @@ from ai.agent.contracts import InvalidOutput
 from app.core.config import settings
 from app.core.errors import ApiError
 from app.services.common import require_role
+from app.services.documents import service as documents
 from app.services.facilities.service import me
 from app.services.investigations import executions
 from app.services.investigations.actions import ACTIVE, OPEN_RETURNS
@@ -45,7 +46,27 @@ def _set_status(conn, inv: dict, status: str) -> None:
                      [status, inv["id"], inv["status"]])
 
 
+def require_extracted(conn, investigation_id) -> None:
+    """Analysis reads only finished extraction: every linked document must be ready, naming the ones that are not."""
+    blocking = [d for d in documents.investigation_extraction(conn, investigation_id)["documents"] if d["state"] != "ready"]
+    if blocking:
+        raise ApiError(409, "gate_not_satisfied", "Evidence extraction is not complete: " +
+                       "; ".join(f"{d['file_name']} ({d['state'].replace('_', ' ')}): {d['reason']}" for d in blocking),
+                       {"documents": blocking})
+
+
+def analysis_is_stale(conn, investigation_id) -> bool:
+    """True when an extraction rerun replaced a passage the latest complete analysis cited."""
+    latest = conn.execute("""select a.input from iss.execution_attempt a join iss.workflow_execution x on x.id = a.execution_id
+                             where x.investigation_id = %s and x.workflow_name = 'evidence_analysis' and a.status = 'completed'
+                               and a.is_complete order by a.finished_at desc limit 1""", [investigation_id]).fetchone()
+    ids = (latest or {}).get("input", {}).get("evidence_item_ids") or []
+    return bool(ids) and conn.execute("""select exists (select 1 from iss.evidence_item n where n.supersedes_id = any(%s::uuid[])
+                                         and n.extraction_method <> 'human') as s""", [ids]).fetchone()["s"]
+
+
 def _analysis_input(conn, inv: dict) -> dict:
+    require_extracted(conn, inv["id"])
     rows = conn.execute("""select e.id, e.source_document_id from iss.evidence_item e
                            join iss.investigation_source s on s.source_document_id = e.source_document_id
                            join iss.source_document d on d.id = e.source_document_id
@@ -167,7 +188,7 @@ def ask_model(tx, user_id: UUID, *, workflow: str | None = None, investigation_i
         if execution_id:
             latest = executions.require_retryable(conn, execution_id)
         inv = get_investigation(conn, investigation_id)
-        _require_stage(inv, workflow)
+        _require_stage(conn, inv, workflow)
         request = wf.analysis_request(conn, latest["input"] if latest else _analysis_input(conn, inv))
     try:
         llm = providers.llm(settings)
@@ -176,9 +197,15 @@ def ask_model(tx, user_id: UUID, *, workflow: str | None = None, investigation_i
     return _Answered(llm, request)
 
 
-def _require_stage(inv: dict, workflow: str) -> None:
-    if inv["status"] not in START_FROM[workflow]:
+def _require_stage(conn, inv: dict, workflow: str) -> None:
+    stale = workflow != "verification" and analysis_is_stale(conn, inv["id"])
+    # A stale analysis may be redone from review; nothing after it may start on evidence that has since changed.
+    allowed = START_FROM[workflow] + (("finding_review", "action_approval") if stale and workflow == "evidence_analysis" else ())
+    if inv["status"] not in allowed:
         raise ApiError(409, "invalid_transition", f"{workflow} cannot start while {inv['status']}")
+    if stale and workflow != "evidence_analysis":
+        raise ApiError(409, "gate_not_satisfied", "Evidence changed after the last analysis: an extraction rerun replaced "
+                       "passages it cited. Run evidence analysis again first.")
 
 
 def start(conn: psycopg.Connection, user: dict, investigation_id: UUID, workflow: str, *, llm=None, embedder=None) -> dict:
@@ -188,7 +215,7 @@ def start(conn: psycopg.Connection, user: dict, investigation_id: UUID, workflow
     # Lock the case so two simultaneous requests cannot both pass the stage check and duplicate records.
     conn.execute("select 1 from iss.investigation where id = %s for update", [investigation_id])
     inv = get_investigation(conn, investigation_id)
-    _require_stage(inv, workflow)
+    _require_stage(conn, inv, workflow)
     embedder = embedder or providers.embedder(settings)
     if workflow == "evidence_analysis":
         inp = _analysis_input(conn, inv)

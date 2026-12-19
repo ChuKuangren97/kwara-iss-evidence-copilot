@@ -85,10 +85,111 @@ def process_stored(conn: psycopg.Connection, document_id: UUID, data: bytes) -> 
 
 
 def reprocess(conn: psycopg.Connection, user: dict, token: str | None, document_id: UUID) -> dict:
+    rerun_extraction(conn, user, token, document_id)
+    return get(conn, document_id)
+
+
+LOW_CONFIDENCE = 0.7
+_CURRENT = "not exists (select 1 from iss.evidence_item n where n.supersedes_id = e.id)"
+
+
+def _current_items(conn, document_id: UUID) -> list[dict]:
+    return conn.execute(f"select * from iss.evidence_item e where source_document_id = %s and {_CURRENT} order by created_at, id",
+                        [document_id]).fetchall()
+
+
+def rerun_extraction(conn: psycopg.Connection, user: dict, token: str | None, document_id: UUID) -> dict:
+    """Read the stored file again. Passages whose text changed get a new evidence item that supersedes the old one, so
+    every earlier version stays on record; unchanged passages and a person's corrections are kept as they are."""
+    require_role(user, "supervisor")
+    get(conn, document_id)  # RLS first
+    try:  # nowait: a second request for the same document is refused instead of extracting twice
+        doc = conn.execute("select * from iss.source_document where id = %s for no key update nowait", [document_id]).fetchone()
+    except psycopg.errors.LockNotAvailable:
+        raise ApiError(409, "conflict", "Extraction is already running for this document") from None
+    if doc["processing_status"] in ("extracting", "structuring"):
+        raise ApiError(409, "conflict", "Extraction is already running for this document")
+    kind, passages = _passages(doc["file_name"], storage().get(doc["storage_path"], token))
+    current = {(i["location_reference"], i["observation_type"]): i for i in _current_items(conn, document_id)}
+    changed = []
+    for p in passages:
+        old = current.get((p["location"], p["observation_type"]))
+        if old and (old["extracted_text"] == p["text"] or old["extraction_method"] == "human"):
+            continue  # same reading, or a person corrected it: keep the current item
+        structured, confidence = observations.structure(p)
+        changed.append(conn.execute("""insert into iss.evidence_item (source_document_id, supersedes_id, observation_type,
+                                         extracted_text, location_reference, extraction_status, extraction_confidence, structured,
+                                         extraction_method) values (%s, %s, %s, %s, %s, 'extracted', %s, %s, %s)
+                                       returning id, extracted_text, supersedes_id""",
+                                    [document_id, old["id"] if old else None, p["observation_type"], p["text"], p["location"],
+                                     confidence, Jsonb(structured), f"{kind}-reader+{observations.METHOD}"]).fetchone())
+    # shortcut: a passage that vanished from the new reading stays current; fine while readers are deterministic.
+    embed_evidence(conn, make_embedder(settings), settings.embedding_version, changed)
+    low = any(i["extraction_confidence"] < LOW_CONFIDENCE and i["extraction_method"] != "human" for i in _current_items(conn, document_id))
+    status = "needs_review" if low else "indexed"
+    conn.execute("""update iss.source_document set processing_status = %s,
+                      review_status = case when %s then 'unverified'::iss.evidence_review_status else review_status end
+                    where id = %s""", [status, bool(changed), document_id])
+    summary = {"changed_items": len(changed), "superseded_items": sum(1 for c in changed if c["supersedes_id"]),
+               "status": status, "previous_status": doc["processing_status"]}
+    conn.execute("select iss.record_audit(null, 'source_document.extraction_rerun', 'source_document', %s, %s)",
+                 [document_id, Jsonb(summary)])
+    if changed:  # analyses that cited a replaced passage are now stale; say so on each case's timeline
+        for r in conn.execute("select investigation_id from iss.investigation_source where source_document_id = %s", [document_id]):
+            conn.execute("select iss.record_audit(%s, 'investigation.evidence_changed', 'source_document', %s, %s)",
+                         [r["investigation_id"], document_id, Jsonb(summary)])
+    return {**extraction_state(conn, get(conn, document_id)), **summary}
+
+
+def accept_extraction(conn: psycopg.Connection, user: dict, document_id: UUID, reason: str) -> dict:
+    """A supervisor accepts a low-confidence reading. This is about reading the file only; it confirms no finding."""
     require_role(user, "supervisor")
     doc = get(conn, document_id)
-    process_stored(conn, document_id, storage().get(doc["storage_path"], token))
-    return get(conn, document_id)
+    if doc["processing_status"] != "needs_review" or doc["review_status"] == "human_verified":
+        raise ApiError(409, "invalid_transition", "This document's extraction does not need review")
+    conn.execute("update iss.source_document set review_status = 'human_verified' where id = %s", [document_id])
+    conn.execute("select iss.record_audit(null, 'source_document.extraction_accepted', 'source_document', %s, %s)",
+                 [document_id, Jsonb({"reason": reason})])
+    return extraction_state(conn, get(conn, document_id))
+
+
+def extraction_state(conn: psycopg.Connection, doc: dict) -> dict:
+    """Whether one document's extraction is ready for analysis and, if not, why."""
+    low = [i["location_reference"] for i in _current_items(conn, doc["id"])
+           if i["extraction_confidence"] < LOW_CONFIDENCE and i["extraction_method"] != "human"]
+    previous = conn.execute(f"select count(*) as n from iss.evidence_item e where source_document_id = %s and not {_CURRENT}",
+                            [doc["id"]]).fetchone()["n"]
+    s = doc["processing_status"]
+    if s == "indexed" or (s == "needs_review" and doc["review_status"] == "human_verified"):
+        state, reason = "ready", None
+    elif s == "needs_review":
+        state = "needs_review"
+        reason = (f"{len(low)} passage{'s' if len(low) != 1 else ''} read with low confidence ({', '.join(low[:3])}). "
+                  "Inspect them, then accept the extraction or rerun it.")
+    elif s == "failed":
+        state, reason = "failed", "The file could not be read. Rerun extraction or replace the file."
+    else:
+        state, reason = "pending", f"Extraction is {s}."
+    return {"document_id": str(doc["id"]), "file_name": doc["file_name"], "document_type": doc["document_type"],
+            "supervision_period": doc["supervision_period"], "processing_status": s, "review_status": doc["review_status"],
+            "state": state, "reason": reason, "low_confidence_locations": low, "previous_versions": previous}
+
+
+def investigation_extraction(conn: psycopg.Connection, investigation_id: UUID) -> dict:
+    docs = conn.execute("""select d.* from iss.source_document d join iss.investigation_source s on s.source_document_id = d.id
+                           where s.investigation_id = %s order by d.supervision_period, d.document_type, d.id""",
+                        [investigation_id]).fetchall()
+    states = [extraction_state(conn, d) for d in docs]
+    blocking = {s["state"] for s in states} - {"ready"}
+    status = ("none" if not states else "complete" if not blocking else
+              next(s for s in ("failed", "needs_review", "pending") if s in blocking))
+    return {"status": status, "documents": states}
+
+
+def rerun_all(conn: psycopg.Connection, user: dict, token: str | None, investigation_id: UUID) -> dict:
+    for d in investigation_extraction(conn, investigation_id)["documents"]:
+        rerun_extraction(conn, user, token, d["document_id"])
+    return investigation_extraction(conn, investigation_id)
 
 
 def get(conn: psycopg.Connection, document_id: UUID) -> dict:

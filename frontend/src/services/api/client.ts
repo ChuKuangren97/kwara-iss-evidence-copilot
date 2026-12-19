@@ -1,6 +1,6 @@
 import {refreshSession, signOut} from '../supabase/auth';
 import type {
-  ActionDecisionKind, ActionModification, AuditEvent, CaseComparison, ClosureRecord, CorrectiveAction, FollowUp, CreateInvestigation, EvidenceItem, Facility, Finding, FindingDecisionKind, HistoricalCaseSummary, HumanDecision,
+  ActionDecisionKind, ActionModification, AuditEvent, CaseExtraction, DocumentExtraction, CaseComparison, ClosureRecord, CorrectiveAction, FollowUp, CreateInvestigation, EvidenceItem, Facility, Finding, FindingDecisionKind, HistoricalCaseSummary, HumanDecision,
   Investigation, InvestigationStatus, Me, Page, RunnableWorkflow, SourceDocument, WorkflowExecution,
 } from './types';
 
@@ -101,6 +101,11 @@ export const api = {
   executions: (id: string, s?: AbortSignal) => get<Page<WorkflowExecution>>(`/investigations/${id}/executions`, undefined, s).then(p => p.items),
   startWorkflow: (id: string, workflow_name: RunnableWorkflow) =>
     request<WorkflowExecution>('POST', `/investigations/${id}/executions`, {body: {workflow_name}}),
+  extraction: (id: string, s?: AbortSignal) => get<CaseExtraction>(`/investigations/${id}/extraction`, undefined, s),
+  rerunExtraction: (documentId: string, reason: string) => request<DocumentExtraction>('POST', `/documents/${documentId}/extraction/rerun`, {body: {reason}}),
+  acceptExtraction: (documentId: string, reason: string) => request<DocumentExtraction>('POST', `/documents/${documentId}/extraction/accept`, {body: {reason}}),
+  rerunCaseExtraction: (id: string, reason: string) => request<CaseExtraction>('POST', `/investigations/${id}/extraction/rerun`, {body: {reason}}),
+  rerunInvestigation: (id: string, reason: string) => request<Investigation>('POST', `/investigations/${id}/rerun`, {body: {reason}}),
   retryExecution: (executionId: string, reason: string) =>
     request<WorkflowExecution>('POST', `/executions/${executionId}/retry`, {body: {reason}}),
   decideFinding: (findingId: string, decision: FindingDecisionKind, rationale: string) =>

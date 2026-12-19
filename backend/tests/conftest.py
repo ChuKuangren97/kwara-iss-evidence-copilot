@@ -110,6 +110,9 @@ def case(db):
     db.execute("""insert into iss.investigation_source (investigation_id, source_document_id, link_reason, linked_by)
                   select %s, source_document_id, link_reason, %s from iss.investigation_source where investigation_id = %s""",
                [iid, A, S7])
+    # S7 links one low-confidence report; accept its reading (rolled back with the test) so analysis may run.
+    db.execute("""update iss.source_document set review_status = 'human_verified' where processing_status = 'needs_review'
+                  and id in (select source_document_id from iss.investigation_source where investigation_id = %s)""", [iid])
     walk(db, iid, "evidence_collection")
     return iid
 

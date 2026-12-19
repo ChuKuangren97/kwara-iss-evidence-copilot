@@ -122,6 +122,13 @@ export type SourceDocument = {
   is_synthetic: boolean;
 };
 
+export type DocumentExtraction = {
+  document_id: string; file_name: string; document_type: string; supervision_period: string; processing_status: string; review_status: string;
+  state: 'ready' | 'needs_review' | 'failed' | 'pending'; reason: string | null; low_confidence_locations: string[]; previous_versions: number;
+};
+
+export type CaseExtraction = {status: 'complete' | 'needs_review' | 'failed' | 'pending' | 'none'; documents: DocumentExtraction[]; analysis_is_stale: boolean};
+
 export type EvidenceItem = {
   id: string;
   source_document_id: string;

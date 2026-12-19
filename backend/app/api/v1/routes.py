@@ -139,6 +139,34 @@ def get_document_content(document_id: UUID, conn: Conn, user: User, token: Token
                     headers={"Content-Disposition": f'attachment; filename="{doc["id"]}.{ext}"'})
 
 
+@router.get(I + "/extraction", tags=["evidence"])
+def get_extraction(investigation_id: UUID, conn: Conn, user: User):
+    investigations.get(conn, investigation_id)
+    return {**documents.investigation_extraction(conn, investigation_id),
+            "analysis_is_stale": workflows.analysis_is_stale(conn, investigation_id)}
+
+
+@router.post(I + "/extraction/rerun", status_code=202, tags=["evidence"])
+def rerun_case_extraction(investigation_id: UUID, body: Reason, conn: Conn, user: User, token: Token):
+    investigations.get(conn, investigation_id)
+    return documents.rerun_all(conn, user, token, investigation_id)
+
+
+@router.post("/documents/{document_id}/extraction/rerun", status_code=202, tags=["evidence"])
+def rerun_extraction(document_id: UUID, body: Reason, conn: Conn, user: User, token: Token):
+    return documents.rerun_extraction(conn, user, token, document_id)
+
+
+@router.post("/documents/{document_id}/extraction/accept", tags=["evidence"])
+def accept_extraction(document_id: UUID, body: Reason, conn: Conn, user: User):
+    return documents.accept_extraction(conn, user, document_id, body.reason)
+
+
+@router.post(I + "/rerun", response_model=Investigation, status_code=201, tags=["investigations"])
+def rerun_investigation(investigation_id: UUID, body: Reason, conn: Conn, user: User):
+    return investigations.rerun(conn, user, investigation_id, body.reason)
+
+
 @router.post("/documents/{document_id}/reprocess", response_model=SourceDocument, status_code=202, tags=["evidence"])
 def reprocess_document(document_id: UUID, body: Reason, conn: Conn, user: User, token: Token):
     return documents.reprocess(conn, user, token, document_id)

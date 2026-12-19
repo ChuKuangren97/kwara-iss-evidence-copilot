@@ -31,13 +31,15 @@ def test_visitors_read_synthetic_records_without_signing_in(public):
     assert (me["id"], me["role"]) == (str(PUBLIC_DEMO_USER), "viewer")
     assert public.get("/api/v1/investigations").json()["items"]
     for path in ("/facilities", f"/investigations/{S7}", f"/investigations/{S7}/findings", f"/investigations/{S7}/executions",
-                 "/historical-cases", "/documents", f"/investigations/{S7}/actions", f"/investigations/{S7}/timeline"):
+                 "/historical-cases", "/documents", f"/investigations/{S7}/actions", f"/investigations/{S7}/timeline",
+                 f"/investigations/{S7}/extraction"):
         assert public.get("/api/v1" + path).status_code == 200, path
 
 
 @pytest.mark.parametrize("method,path", [
     ("POST", "/investigations"), ("PATCH", f"/investigations/{S7}"), ("POST", f"/investigations/{S7}/executions"),
     ("POST", f"/investigations/{S7}/closure"), ("POST", "/documents"), ("DELETE", f"/investigations/{S7}"),
+    ("POST", f"/investigations/{S7}/rerun"), ("POST", f"/investigations/{S7}/extraction/rerun"),
 ])
 def test_visitors_cannot_change_anything(public, method, path):
     r = public.request(method, "/api/v1" + path, json={})
